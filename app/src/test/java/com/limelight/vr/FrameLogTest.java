@@ -304,6 +304,85 @@ public class FrameLogTest {
     }
 
     @Test
+    public void framesLatchedInTheDrawTheyAreSentInAreShownWithoutRepeats() {
+        // Each draw starts at t; the pacer sends the frame 0.3 ms into it and the renderer latches it right away
+        Run run = new Run();
+        FrameLog log = new FrameLog(60, FRAME_NS, true, BASE_NS, run);
+        int frames = 120;
+        for (int i = 0; i < frames; i++) {
+            long pc = i * FRAME_NS;
+            long t = BASE_NS + 30 * MS + i * FRAME_NS;
+            FrameLog.Frame f = log.submitted(i + 1, i == 0, 1000, 40, pc / 1000, pc / 1000 + 1000, pc / 1000,
+                    BASE_NS + pc + 5 * MS);
+            log.decoded(f, BASE_NS + pc + 12 * MS);
+            log.released(f, t + 300_000);
+            log.latched(t, 1, t + 300_000);
+            log.drawn(t, t + 3 * MS, FRAME_NS, 0);
+        }
+        FrameLog.Stats t = log.totals();
+        assertEquals(frames, t.shown);
+        assertEquals(0, t.repeats);
+        assertEquals(0, t.overwritten);
+        assertEquals(0, t.latchGuessed);
+        // The latch time isn't before the time the frame was sent
+        for (String line : run.starting("F,")) {
+            String[] p = line.split(",");
+            assertTrue(line, Long.parseLong(p[13]) >= Long.parseLong(p[12]));
+        }
+    }
+
+    @Test
+    public void aFrameSentButNotYetOnTheSurfaceIsLatchedAtTheNextDraw() {
+        Run run = new Run();
+        FrameLog log = new FrameLog(60, FRAME_NS, true, BASE_NS, run);
+        long t = BASE_NS + 30 * MS;
+        FrameLog.Frame a = log.submitted(1, true, 1000, 40, 0, 1000, 0, BASE_NS);
+        log.decoded(a, BASE_NS + 10 * MS);
+        log.released(a, t + 300_000);
+        // Not there in time: this draw latched nothing
+        log.latched(t, 0, 0);
+        assertEquals(0, log.totals().shown);
+        log.latched(t + FRAME_NS, 1, t + 300_000);
+        FrameLog.Stats totals = log.totals();
+        assertEquals(1, totals.shown);
+        assertEquals(0, totals.overwritten);
+    }
+
+    @Test
+    public void catchingUpReplacesTheFrameLatchedAtTheStartOfTheDraw() {
+        Run run = new Run();
+        FrameLog log = new FrameLog(60, FRAME_NS, true, BASE_NS, run);
+        long t = BASE_NS + 30 * MS;
+        FrameLog.Frame a = log.submitted(1, true, 1000, 40, 0, 1000, 0, BASE_NS);
+        FrameLog.Frame b = log.submitted(2, false, 1000, 40, 16_667, 17_667, 16_667, BASE_NS + FRAME_NS);
+        log.decoded(a, BASE_NS + 10 * MS);
+        log.decoded(b, BASE_NS + FRAME_NS + 10 * MS);
+        // a was sent at the last refresh; b is sent in this draw and drawn instead of it
+        log.released(a, t - FRAME_NS + 300_000);
+        log.released(b, t + 300_000);
+        log.latched(t, 2, t + 300_000);
+        FrameLog.Stats totals = log.totals();
+        assertEquals(1, totals.overwritten);
+        assertEquals(1, totals.shown);
+        assertEquals(0, totals.latchGuessed);
+    }
+
+    @Test
+    public void theRefreshLineCarriesTheWaitForTheScreenWhenGiven() {
+        Run run = new Run();
+        FrameLog log = new FrameLog(60, 0, true, BASE_NS, run);
+        long t = BASE_NS + 30 * MS;
+        log.latched(t, 0, 0);
+        log.drawn(t, t + 3 * MS, FRAME_NS, 1, FRAME_NS, 12 * MS, 2 * MS);
+        log.latched(t + FRAME_NS, 0, 0);
+        log.drawn(t + FRAME_NS, t + FRAME_NS + 3 * MS, FRAME_NS, 1);
+        List<String> r = run.starting("R,");
+        assertEquals(2, r.size());
+        assertTrue(r.get(0), r.get(0).endsWith(",3000,,1,12000,2000"));
+        assertTrue(r.get(1), r.get(1).endsWith(",3000,,1"));
+    }
+
+    @Test
     public void unknownTimestampsFallBackToTheNewestFrame() {
         Run run = new Run();
         FrameLog log = new FrameLog(60, 0, true, BASE_NS, run);

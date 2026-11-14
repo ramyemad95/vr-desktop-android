@@ -247,7 +247,8 @@ public final class FrameLog {
     private final Sink sink;
     private final long t0Ns;
     private final long frameNs;
-    private final long bufferNs;
+    /** The smooth-video buffer; with Auto it changes during the stream ({@link #setBufferNanos}). */
+    private long bufferNs;
     private final boolean tracksDisplay;
 
     private long pcBaseNs = Long.MIN_VALUE, coreBaseNs;
@@ -492,9 +493,11 @@ public final class FrameLog {
     }
 
     /**
-     * GL thread, after latching the surface's frames and before the pacer sends the next one.
+     * GL thread, once per draw, after latching the surface's frames: before the pacer sends the next frame, or,
+     * when the frame the pacer sends is latched in the same draw, after that.
      *
-     * @param count       how many frames the surface announced since the last draw (0 if none was latched)
+     * @param nowNs       the start of the draw
+     * @param count       how many frames were latched in this draw (0 if none); all but the last were replaced
      * @param timestampNs the latched frame's {@code SurfaceTexture.getTimestamp()}, or 0
      */
     public synchronized void latched(long nowNs, int count, long timestampNs) {
@@ -537,7 +540,8 @@ public final class FrameLog {
             w.overwritten++;
             finish(f);
         }
-        latched.latchNs = nowNs;
+        // A frame sent and latched within this draw was sent after the draw's start
+        latched.latchNs = Math.max(nowNs, latched.relNs);
         latched.fate = SHOWN;
         w.shown++;
         if (lastLatched != null) {
@@ -556,6 +560,23 @@ public final class FrameLog {
      * @param held      frames the pacer holds, or -1 without one
      */
     public synchronized void drawn(long startNs, long endNs, long refreshNs, int held) {
+        drawn(startNs, endNs, refreshNs, held, bufferNs);
+    }
+
+    /** As {@link #drawn(long, long, long, int)}, with the smooth-video buffer as it is now (it changes with Auto). */
+    public synchronized void drawn(long startNs, long endNs, long refreshNs, int held, long bufferNs) {
+        drawn(startNs, endNs, refreshNs, held, bufferNs, -1, -1);
+    }
+
+    /**
+     * As {@link #drawn(long, long, long, int, long)}, with where the time went.
+     *
+     * @param claimNs  the wait for the window's buffer before {@code startNs} (the clear that starts a draw), or -1
+     * @param renderNs the part of the draw that drew the eyes, or -1
+     */
+    public synchronized void drawn(long startNs, long endNs, long refreshNs, int held, long bufferNs, long claimNs,
+                                   long renderNs) {
+        this.bufferNs = Math.max(bufferNs, 0);
         if (closed) {
             return;
         }
@@ -569,8 +590,14 @@ public final class FrameLog {
         w.drawMax = Math.max(w.drawMax, draw);
         Frame l = latchedThisDraw;
         sink.write("R," + us(startNs) + "," + draw / 1000 + "," + (l != null ? Integer.toString(l.number) : "") + "," +
-                (held >= 0 ? Integer.toString(held) : ""));
+                (held >= 0 ? Integer.toString(held) : "") +
+                (claimNs >= 0 ? "," + claimNs / 1000 + "," + Math.max(renderNs, 0) / 1000 : ""));
         maybeSummarize(endNs);
+    }
+
+    /** The smooth-video buffer right now, in nanoseconds. */
+    public synchronized long bufferNanos() {
+        return bufferNs;
     }
 
     /** Something happened that matters for the timeline: a decoder flush, an IDR request, a connection change. */

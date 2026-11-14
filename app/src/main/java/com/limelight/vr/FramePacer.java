@@ -1,6 +1,7 @@
 package com.limelight.vr;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
 
 /**
  * Smooth video for the VR view: shows each decoded frame at the pace the PC produced it, a fixed delay after the
@@ -27,10 +28,19 @@ import java.util.ArrayDeque;
  * per refresh, the next frame keeps that rhythm as long as its due time stays within a band around the refresh, so
  * due times that sit right on a refresh don't flip between two refreshes with every bit of jitter.</p>
  *
+ * <p>Auto ({@link #AUTO} as the buffer): the buffer follows the connection. How much later than the fastest frame
+ * each frame left the decoder is kept for the last {@link #AUTO_WINDOW_NS}; the buffer is the delay that
+ * {@link #AUTO_COVERAGE_PERCENT}% of them stayed under, plus a small margin, between a quarter of a frame and
+ * {@link #MAX_BUFFER_FRAMES} frames. It grows as soon as frames come later and shrinks by
+ * {@link #AUTO_SHRINK_NS_PER_S} a second, so a short burst of late frames doesn't make it swing. Only frames that
+ * follow the one before by a frame interval on the PC count: a picture Sunshine re-sends unchanged keeps an old PC
+ * time and would look late.</p>
+ *
  * <p>The frames wait here as the decoder's output buffers, not in the VR view's {@code SurfaceTexture}: the
  * decoder's surface keeps only its newest frame, so a frame held back there would be replaced by the next one. At
  * each display refresh the VR renderer calls {@link #onRefresh}, which sends at most one frame to the surface (the
- * newest one due; older due frames are dropped), and the renderer shows it from the next refresh on. Head tracking
+ * newest one due; older due frames are dropped), and the renderer draws it in that same refresh
+ * ({@link SameRefreshLatch}), or from the next one on if the surface doesn't have it in time. Head tracking
  * isn't delayed: only the video frame shown in the virtual screen is.</p>
  *
  * <p>Threads: {@link #onFrameDecoded} is called by the decoder's output thread, {@link #onRefresh} by the GL thread,
@@ -55,6 +65,20 @@ public final class FramePacer {
     static final long OFFSET_WINDOW_NS = 2_000_000_000L;
     /** The largest buffer the Smooth video setting offers, in frames. */
     public static final int MAX_BUFFER_FRAMES = 2;
+    /** As the buffer: let it follow the connection (the Smooth video setting's "Auto"). */
+    public static final int AUTO = -1;
+    /** Auto: the buffer covers this share of the recent frames' delays. */
+    static final int AUTO_COVERAGE_PERCENT = 95;
+    /** Auto: how far back the frames' delays are looked at. */
+    static final long AUTO_WINDOW_NS = 5_000_000_000L;
+    /** Auto: the buffer is recomputed this often, once this many frames are in the window. */
+    static final long AUTO_UPDATE_NS = 250_000_000L;
+    static final int AUTO_MIN_SAMPLES = 30;
+    /** Auto: the smallest buffer and the margin over the covered delay, as fractions of a frame. */
+    static final int AUTO_MIN_DIVISOR = 4;
+    static final int AUTO_MARGIN_DIVISOR = 8;
+    /** Auto: the buffer shrinks at most this fast (it grows at once). */
+    static final long AUTO_SHRINK_NS_PER_S = 1_000_000L;
     /**
      * Frames held beyond the buffer before the oldest are dropped, which bounds the delay and feeds the decoder. Two:
      * a frame waits up to the buffer plus one refresh, and the next one is decoded meanwhile.
@@ -67,31 +91,41 @@ public final class FramePacer {
     /** A jump in PC time larger than this (or backwards) means a new time base: the offsets start over. */
     static final long PC_TIME_JUMP_NS = 1_000_000_000L;
 
-    private final long bufferNs;
+    private final boolean auto;
+    /** Fixed, or with Auto the buffer right now. */
+    private volatile long bufferNs;
     private final long frameNs;
-    private final int maxHeld;
 
     /** Decoded frames waiting to be shown, oldest first: {decoder output buffer index, PC time in ns}. */
     private final ArrayDeque<long[]> held = new ArrayDeque<>();
     /** The smallest (decode time - PC time) of the last {@link #OFFSET_WINDOW_NS}: the fastest frame lately. */
     private final WindowMin offsets = new WindowMin(OFFSET_WINDOW_NS);
     private long lastPcNs = Long.MIN_VALUE;
+    /** Auto: {time decoded, delay over the fastest frame} of the steady frames of the last {@link #AUTO_WINDOW_NS}. */
+    private final ArrayDeque<long[]> delays = new ArrayDeque<>();
+    private long autoUpdatedNs = Long.MIN_VALUE;
     /** The last frame sent and the refresh it went out at, to tell whether the next frame continues the rhythm. */
     private long sentPcNs = Long.MIN_VALUE;
     private long sentRefreshNs = Long.MIN_VALUE;
     private Output output;
 
     /**
-     * @param bufferFrames frames of delay that absorb late frames (1 to {@link #MAX_BUFFER_FRAMES})
+     * @param bufferFrames frames of delay that absorb late frames (1 to {@link #MAX_BUFFER_FRAMES}), or
+     *                     {@link #AUTO}, which starts at one frame
      * @param fps the stream's frame rate, which sets the length of a frame
      */
     public FramePacer(int bufferFrames, int fps) {
         frameNs = 1_000_000_000L / Math.max(fps, 1);
-        bufferNs = Math.max(bufferFrames, 0) * frameNs;
-        maxHeld = Math.max(bufferFrames, 0) + MAX_EXTRA_FRAMES;
+        auto = bufferFrames == AUTO;
+        bufferNs = auto ? frameNs : Math.max(bufferFrames, 0) * frameNs;
     }
 
-    /** The delay the buffer adds, in nanoseconds. */
+    /** Whether the buffer follows the connection (Auto). */
+    public boolean isAuto() {
+        return auto;
+    }
+
+    /** The delay the buffer adds, in nanoseconds; with Auto, right now. */
     public long bufferNanos() {
         return bufferNs;
     }
@@ -112,20 +146,59 @@ public final class FramePacer {
         long pcNs = pcTimeUs * 1000;
         if (lastPcNs != Long.MIN_VALUE && (pcNs <= lastPcNs || pcNs - lastPcNs > PC_TIME_JUMP_NS)) {
             offsets.clear();
+            delays.clear();
         }
+        boolean steady = lastPcNs != Long.MIN_VALUE && Math.abs(pcNs - lastPcNs - frameNs) < frameNs / 2;
         lastPcNs = pcNs;
 
         offsets.add(nowNs, nowNs - pcNs);
+        if (auto) {
+            adapt(nowNs, nowNs - pcNs - offsets.min(), steady);
+        }
 
         held.addLast(new long[] {index, pcNs});
+        // Whole frames the buffer spans, plus the extra ones
+        int maxHeld = (int) ((bufferNs + frameNs - 1) / frameNs) + MAX_EXTRA_FRAMES;
         while (held.size() > maxHeld) {
             drop(held.pollFirst(), true);
         }
     }
 
+    /** Auto: notes this frame's delay over the fastest one and, every so often, sets the buffer from the recent ones. */
+    private void adapt(long nowNs, long delayNs, boolean steady) {
+        if (steady) {
+            delays.addLast(new long[] {nowNs, delayNs});
+        }
+        while (!delays.isEmpty() && delays.peekFirst()[0] < nowNs - AUTO_WINDOW_NS) {
+            delays.pollFirst();
+        }
+        if (autoUpdatedNs == Long.MIN_VALUE) {
+            autoUpdatedNs = nowNs;
+        }
+        long sinceNs = nowNs - autoUpdatedNs;
+        if (sinceNs < AUTO_UPDATE_NS || delays.size() < AUTO_MIN_SAMPLES) {
+            return;
+        }
+        autoUpdatedNs = nowNs;
+        long[] sorted = new long[delays.size()];
+        int n = 0;
+        for (long[] d : delays) {
+            sorted[n++] = d[1];
+        }
+        Arrays.sort(sorted);
+        long covered = sorted[Math.min(n - 1, n * AUTO_COVERAGE_PERCENT / 100)];
+        long target = Math.max(frameNs / AUTO_MIN_DIVISOR,
+                Math.min(MAX_BUFFER_FRAMES * frameNs, covered + frameNs / AUTO_MARGIN_DIVISOR));
+        if (target >= bufferNs) {
+            bufferNs = target;
+        }
+        else {
+            bufferNs = Math.max(target, bufferNs - AUTO_SHRINK_NS_PER_S * sinceNs / 1_000_000_000L);
+        }
+    }
+
     /**
-     * GL thread, once per display refresh: sends a frame that's due to the surface so the renderer shows it from the
-     * next refresh on. In rhythm (a frame went out at the previous refresh and the oldest held frame is the one
+     * GL thread, once per display refresh: sends a frame that's due to the surface for the renderer to latch. In rhythm (a frame went out at the previous refresh and the oldest held frame is the one
      * after it) that frame goes out; otherwise the newest due frame does and older due ones are dropped.
      *
      * @param nowNs {@code System.nanoTime()} at the start of the refresh's drawing
@@ -171,6 +244,7 @@ public final class FramePacer {
     public synchronized void clear() {
         held.clear();
         offsets.clear();
+        delays.clear();
         lastPcNs = Long.MIN_VALUE;
         sentPcNs = Long.MIN_VALUE;
         sentRefreshNs = Long.MIN_VALUE;

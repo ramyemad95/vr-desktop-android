@@ -47,6 +47,10 @@ def pct(values, p):
     return s[k]
 
 
+# Per refresh, from the R lines that have them: the wait for the screen's buffer before a draw, and drawing the eyes
+claims, renders = [], []
+
+
 def dist(values, scale=1.0):
     if not values:
         return '-'
@@ -101,6 +105,9 @@ def main():
         elif kind == 'R':
             p = rest.split(',')
             refreshes.append((int(p[0]), int(p[1]), p[2]))
+            if len(p) > 5 and p[4] != '' and p[5] != '':
+                claims.append(int(p[4]) / 1000.0)
+                renders.append(int(p[5]) / 1000.0)
         elif kind == 'K':
             p = rest.split(',')
             d = dict(t=int(p[0]), cause=p[1], repeats=int(p[2]), prev=p[3], cur=p[4], frame=p[5])
@@ -319,6 +326,9 @@ def main():
         print('\n== The phone\'s renderer')
         print('  %-40s %s' % ('time between refreshes, ms', dist(intervals)))
         print('  %-40s %s' % ('draw time (CPU), ms', dist(draws)))
+        if claims:
+            print('  %-40s %s' % ('waiting for the screen before a draw, ms', dist(claims)))
+            print('  %-40s %s' % ('drawing the eyes (CPU), ms', dist(renders)))
         typical = pct(intervals, 50)
         missed = sum(1 for x in intervals if x > typical * 1.5)
         print('  missed refreshes (> 1.5x typical): %d' % missed)
@@ -353,6 +363,9 @@ def main():
             print('  thermal status max %d (0 none, 1 light, 2 moderate, 3 severe)' % max(thermal))
         if batt:
             print('  battery %.1f -> %.1f C (max %.1f)' % (batt[0], batt[-1], max(batt)))
+        buf = [float(d['bufferMs']) for _, d in phone if 'bufferMs' in d]
+        if buf:
+            print('  %-40s %s' % ('smooth video buffer (Auto), ms', dist(buf)))
         cpus = [d['cpuMHz'] for _, d in phone if 'cpuMHz' in d]
         if cpus:
             print('  CPU MHz (cores 0/4/7) first %s, last %s' % (cpus[0], cpus[-1]))

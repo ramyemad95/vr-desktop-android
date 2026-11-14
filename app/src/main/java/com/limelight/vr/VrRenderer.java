@@ -94,6 +94,17 @@ final class VrRenderer implements GLSurfaceView.Renderer, SurfaceTexture.OnFrame
     private SurfaceTexture surfaceTexture;
     private Surface videoSurface;
     private final AtomicInteger pendingFrames = new AtomicInteger();
+    /** Wakes the GL thread while it waits for a frame it just sent; counts the surface's announcements. */
+    private final Object frameSignal = new Object();
+    private long frameArrivals;
+    /** The surface timestamp of the frame last latched (0: none yet), to tell a new frame from one already latched. */
+    private long latchedTimestampNs;
+    /** Smooth video: whether the frame sent at a refresh is drawn in that same refresh. */
+    private final SameRefreshLatch sameRefresh = new SameRefreshLatch();
+    /** How the window's next buffer is claimed at the start of a draw, before the frame and the pose are picked. */
+    private final WindowBufferClaim bufferClaim = new WindowBufferClaim();
+    /** When this draw started on the eyes, to tell a wait there from a wait at the start of the draw. */
+    private long renderStartNanos;
     private volatile FramePacer framePacer;
     /** Frame timing log, or null: told what each refresh latched and how long each draw took. */
     private volatile FrameLog frameLog;
@@ -217,6 +228,10 @@ final class VrRenderer implements GLSurfaceView.Renderer, SurfaceTexture.OnFrame
     @Override
     public void onFrameAvailable(SurfaceTexture st) {
         pendingFrames.incrementAndGet();
+        synchronized (frameSignal) {
+            frameArrivals++;
+            frameSignal.notifyAll();
+        }
     }
 
     @Override
@@ -276,6 +291,7 @@ final class VrRenderer implements GLSurfaceView.Renderer, SurfaceTexture.OnFrame
         surfaceTexture.setOnFrameAvailableListener(this);
         videoSurface = new Surface(surfaceTexture);
         pendingFrames.set(0);
+        latchedTimestampNs = 0;
         hasFrame = false;
         android.opengl.Matrix.setIdentityM(texMatrix, 0);
 
@@ -388,14 +404,106 @@ final class VrRenderer implements GLSurfaceView.Renderer, SurfaceTexture.OnFrame
         lastDrawNanos = now;
     }
 
+    /**
+     * Latches the frames the surface announced since the last draw.
+     *
+     * @return how many, or 0 if none was new (an announcement for a frame latched right after it was sent)
+     */
+    private int latchPendingFrames() {
+        int frames = pendingFrames.getAndSet(0);
+        if (frames <= 0 || surfaceTexture == null) {
+            return 0;
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        for (int i = 0; i < frames; i++) {
+            surfaceTexture.updateTexImage();
+        }
+        return useLatchedFrame() ? frames : 0;
+    }
+
+    /**
+     * Latches the frame the pacer just sent, waiting for the surface to have it until {@code deadlineNs}. The
+     * decoder usually queues it before its release call returns, so the first try finds it.
+     */
+    private boolean latchSentFrame(long deadlineNs) {
+        if (surfaceTexture == null) {
+            return false;
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        while (true) {
+            long seen;
+            synchronized (frameSignal) {
+                seen = frameArrivals;
+            }
+            surfaceTexture.updateTexImage();
+            if (useLatchedFrame()) {
+                return true;
+            }
+            synchronized (frameSignal) {
+                while (frameArrivals == seen) {
+                    long remainingNs = deadlineNs - System.nanoTime();
+                    if (remainingNs <= 0) {
+                        return false;
+                    }
+                    try {
+                        frameSignal.wait(remainingNs / 1_000_000, (int) (remainingNs % 1_000_000));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    /** After updateTexImage(): if the surface's frame is a new one, prepares it for drawing. */
+    private boolean useLatchedFrame() {
+        long timestampNs = surfaceTexture.getTimestamp();
+        if (timestampNs == latchedTimestampNs) {
+            return false;
+        }
+        latchedTimestampNs = timestampNs;
+        surfaceTexture.getTransformMatrix(texMatrix);
+        prefilterFrame();
+        hasFrame = true;
+        return true;
+    }
+
     @Override
     public void onDrawFrame(GL10 unused) {
+        long entered = System.nanoTime();
+        claimWindowBuffer();
+        // The refresh starts here, after the driver's wait for a buffer: the frame and the pose are picked now
         long now = System.nanoTime();
+        renderStartNanos = now;
         drawFrame(now);
+        long end = System.nanoTime();
+        long claimNanos = now - entered;
+        long renderNanos = end - renderStartNanos;
+        boolean flushNow = bufferClaim.sample(claimNanos, renderNanos, refreshNanos);
         FrameLog log = frameLog;
         if (log != null) {
+            if (flushNow) {
+                log.event(end, "the driver waits for the screen's buffer while the eyes are drawn, not at the first clear: flushing after the clear from now on");
+            }
             FramePacer pacer = framePacer;
-            log.drawn(now, System.nanoTime(), refreshNanos, pacer != null ? pacer.heldFrames() : -1);
+            log.drawn(now, end, refreshNanos, pacer != null ? pacer.heldFrames() : -1,
+                    pacer != null ? pacer.bufferNanos() : 0, claimNanos, renderNanos);
+        }
+    }
+
+    /**
+     * Clears the window before anything else in a draw. The driver waits for the window's next buffer at the first
+     * command that draws to it (when it didn't already wait in eglSwapBuffers); taken here, that wait comes before
+     * the video frame and the head pose are picked instead of after (see {@link WindowBufferClaim}).
+     */
+    private void claimWindowBuffer() {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
+        GLES20.glClearColor(0f, 0f, 0f, 1f);
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+        if (bufferClaim.flush()) {
+            GLES20.glFlush();
         }
     }
 
@@ -407,36 +515,52 @@ final class VrRenderer implements GLSurfaceView.Renderer, SurfaceTexture.OnFrame
         }
         // Latch every frame the decoder queued since the last draw; the last one wins. Head motion is
         // drawn at the display's refresh rate even when the desktop isn't changing.
-        int frames = pendingFrames.getAndSet(0);
-        if (frames > 0 && surfaceTexture != null) {
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-            for (int i = 0; i < frames; i++) {
-                surfaceTexture.updateTexImage();
-            }
-            surfaceTexture.getTransformMatrix(texMatrix);
-            prefilterFrame();
-            hasFrame = true;
-        }
+        int frames = latchPendingFrames();
         FrameLog log = frameLog;
-        if (log != null) {
-            // Before the pacer sends the next frame: the surface's timestamp is the render time it was sent with
-            log.latched(now, frames, frames > 0 && surfaceTexture != null ? surfaceTexture.getTimestamp() : 0);
-        }
-        // Smooth video: only now, after the last frame sent was latched, send the one due next. The decoder's
-        // surface keeps only its newest frame, so sending one before the previous was latched would lose that one.
-        // It's latched at the next refresh.
         FramePacer pacer = framePacer;
-        if (pacer != null) {
-            pacer.onRefresh(now, refreshNanos);
+        // Smooth video: the decoder's surface keeps only its newest frame, so a frame is sent only after the last
+        // one sent was latched. With nothing left on the surface, the frame due now is sent and drawn in this same
+        // refresh; a frame that was still on it is drawn now and the next one waits a refresh (SameRefreshLatch).
+        SameRefreshLatch.Plan plan = pacer == null ? null : sameRefresh.plan(now, frames > 0);
+        if (plan == null || plan == SameRefreshLatch.Plan.SHOW_NEXT) {
+            if (log != null) {
+                // Before the pacer sends the next frame: the surface's timestamp is the render time it was sent with
+                log.latched(now, frames, frames > 0 ? latchedTimestampNs : 0);
+            }
+            if (pacer != null) {
+                pacer.onRefresh(now, refreshNanos);
+            }
+        }
+        else {
+            if (pacer.onRefresh(now, refreshNanos)) {
+                if (latchSentFrame(now + SameRefreshLatch.waitNanos(refreshNanos))) {
+                    frames++;
+                }
+                else {
+                    // It's latched at the next refresh
+                    boolean paused = sameRefresh.missed(now);
+                    if (log != null) {
+                        log.event(now, paused
+                                ? "a frame wasn't on the surface in time again: frames are shown a refresh after they're sent for a while"
+                                : "a frame wasn't on the surface in time to be shown in the refresh it was sent");
+                    }
+                }
+            }
+            if (log != null) {
+                // Two frames here: the one latched at the start was replaced by the one just sent (catching up)
+                log.latched(now, frames, frames > 0 ? latchedTimestampNs : 0);
+            }
         }
 
         updateHeadPose();
         measureFrameRate();
         updateStatsPanel();
 
+        renderStartNanos = System.nanoTime();
         GLES20.glViewport(0, 0, viewWidth, viewHeight);
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST);
         GLES20.glClearColor(0f, 0f, 0f, 1f);
+        // Again: a new video frame was drawn into its own texture since the clear at the start of the draw
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
         if (meshVertices[0] == null) {
             return;

@@ -10,7 +10,12 @@ Code: [`app/src/main/java/com/limelight/vr/`](../app/src/main/java/com/limelight
    worst second 24 ms instead of 38 ms). The display's refresh rate made no difference (6.9 ms at 120 Hz, 7.1 ms at
    60 Hz).
 2. **Latch and prefilter (once per video frame):** `VrRenderer.onDrawFrame` runs every display refresh (120 Hz on
-   a Galaxy S22 Ultra) and latches every frame queued since the last draw. Only when a new frame arrived, it draws
+   a Galaxy S22 Ultra). It first clears the window: the driver waits there for the window's next buffer when it
+   didn't already wait in `eglSwapBuffers`, so that wait comes before the frame and the head pose are picked
+   instead of after (`WindowBufferClaim`). Then it latches every frame queued since the last draw. With Smooth video it then asks the
+   pacer for the frame due now and latches that one in the same draw (`SameRefreshLatch`), so a frame is drawn in
+   the refresh it is sent instead of one later; a frame that isn't on the surface within a quarter of a refresh is
+   drawn at the next one, as before. Only when a new frame arrived, it draws
    it 1:1 into an RGBA texture at the stream's resolution (tone-mapping HDR10 on the way, see below) and rebuilds
    that texture's mipmaps. Reading the decoder's YUV texture is the costly part of sampling, so this reads each
    video pixel once per video frame, instead of 9–13 times per display pixel per refresh as before (which pushed

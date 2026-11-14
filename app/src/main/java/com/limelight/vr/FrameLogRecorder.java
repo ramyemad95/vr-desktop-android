@@ -67,10 +67,12 @@ public final class FrameLogRecorder {
      *
      * @param host     the PC's address, for the host app's stats, or null
      * @param bufferNs the smooth-video buffer, 0 without it
+     * @param autoBuffer whether that buffer follows the connection (Smooth video: Auto); it's then logged every second
      * @param vrView   the VR view reports what it shows, so stutters can be counted
      * @return null if the file can't be created
      */
-    public static FrameLogRecorder start(Context context, String host, int fps, long bufferNs, boolean vrView) {
+    public static FrameLogRecorder start(Context context, String host, int fps, long bufferNs, boolean autoBuffer,
+                                         boolean vrView) {
         File dir = context.getExternalFilesDir("frame-logs");
         if (dir == null) {
             dir = new File(context.getFilesDir(), "frame-logs");
@@ -81,7 +83,8 @@ public final class FrameLogRecorder {
         }
         String name = "frames-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".log.gz";
         try {
-            FrameLogRecorder recorder = new FrameLogRecorder(context, dir, new File(dir, name), host, fps, bufferNs, vrView);
+            FrameLogRecorder recorder = new FrameLogRecorder(context, dir, new File(dir, name), host, fps, bufferNs,
+                    autoBuffer, vrView);
             recorder.startThreads();
             return recorder;
         } catch (IOException e) {
@@ -92,7 +95,8 @@ public final class FrameLogRecorder {
 
     private final Writer out;
 
-    private FrameLogRecorder(Context context, File dir, File file, String host, int fps, long bufferNs, boolean vrView)
+    private FrameLogRecorder(Context context, File dir, File file, String host, int fps, long bufferNs,
+                             boolean autoBuffer, boolean vrView)
             throws IOException {
         this.context = context.getApplicationContext();
         this.dir = dir;
@@ -129,7 +133,9 @@ public final class FrameLogRecorder {
         header("app", BuildConfig.APPLICATION_ID + " " + BuildConfig.VERSION_NAME + (BuildConfig.DEBUG ? " debug" : ""));
         header("phone", Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + "), Android " +
                 Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")");
-        header("stream", fps + " fps, smooth video buffer " + bufferNs / 1_000_000 + " ms, VR view " + vrView);
+        this.autoBuffer = autoBuffer;
+        header("stream", fps + " fps, smooth video buffer " + (autoBuffer ? "auto, starting at " : "") +
+                bufferNs / 1_000_000 + " ms, VR view " + vrView);
         // What the analyzer needs to read the log the way it was written
         header("timing", "windowMs=" + FrameLog.WINDOW_NS / 1_000_000 + " stallMs=" + FrameLog.STALL_NS / 1_000_000);
         LimeLog.info("Frame log: " + file);
@@ -143,7 +149,7 @@ public final class FrameLogRecorder {
             "#     fate: " + FrameLog.SHOWN + " shown, " + FrameLog.OVERWRITTEN + " overwritten on the surface, " +
                     FrameLog.SUPERSEDED + " dropped (newer frame due), " + FrameLog.OVERFLOW + " dropped (pacer full),",
             "#     " + FrameLog.FLUSHED + " flushed with the decoder, " + FrameLog.UNTRACKED + " not tracked (no VR view)",
-            "# R,start,draw,latched frame,held      one per VR refresh",
+            "# R,start,draw,latched frame,held,claim,render   one per VR refresh (claim: wait for the screen's buffer before start)",
             "# L,t,first,last             frames lost on the network",
             "# K,t,cause[(STALL)],repeats,prev,cur,late,details   a refresh that repeated a frame, and why",
             "# S,t,summary   T,t,totals   V,t,verdict   E,t,event",
@@ -284,10 +290,14 @@ public final class FrameLogRecorder {
     private static final String GPU_BUSY_FILE = "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage";
     private final boolean[] unreadable = new boolean[CPU_FREQ_FILES.length + GPU_FREQ_FILES.length + 1];
     private int lastThermal = -1;
+    private final boolean autoBuffer;
 
     private String samplePhone() {
         StringBuilder sb = new StringBuilder(160);
         sb.append("unixMs=").append(System.currentTimeMillis());
+        if (autoBuffer) {
+            sb.append(String.format(Locale.US, ",bufferMs=%.1f", log.bufferNanos() / 1e6));
+        }
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
         if (pm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             int thermal = pm.getCurrentThermalStatus();

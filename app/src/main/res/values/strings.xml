@@ -339,7 +339,8 @@
     <string name="vr_contrast_23">Gamma 2.3</string>
     <string name="vr_contrast_24">Gamma 2.4 (deeper, like a TV in a dark room)</string>
     <string name="title_list_vr_smooth_video">Smooth video</string>
-    <string name="summary_list_vr_smooth_video">Shows the game\'s frames at the steady pace the PC made them, instead of each one the moment it\'s decoded, so small timing wobbles on the network or in the decoder don\'t show up as stutter. A bigger buffer absorbs bigger hiccups but delays the picture a little more. Head tracking isn\'t delayed.</string>
+    <string name="summary_list_vr_smooth_video">Shows the game\'s frames at the steady pace the PC made them, instead of each one the moment it\'s decoded, so small timing wobbles on the network or in the decoder don\'t show up as stutter. A bigger buffer absorbs bigger hiccups but delays the picture a little more. Auto sizes the buffer from how unevenly frames have been arriving in the last few seconds: small on a steady connection, up to 2 frames on a bumpy one. Head tracking isn\'t delayed.</string>
+    <string name="vr_smooth_video_auto">Auto: follows the connection (4 to 33 ms at 60 FPS)</string>
     <string name="vr_smooth_video_1">1 frame (about 17 ms at 60 FPS)</string>
     <string name="vr_smooth_video_2">2 frames (about 33 ms at 60 FPS)</string>
     <string name="vr_smooth_video_off">Off: show each frame at once</string>

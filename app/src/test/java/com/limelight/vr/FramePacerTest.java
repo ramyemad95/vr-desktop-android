@@ -225,6 +225,60 @@ public class FramePacerTest {
     }
 
     @Test
+    public void autoGrowsToAbsorbLateFramesThatOneFrameDoesNot() {
+        // Every 8th frame leaves the decoder 22 ms later than the others: more than one frame of buffer holds
+        long[] d = delays(1800, 1_000_000L, 8, 22_000_000L);
+        Result one = simulate(d, new FramePacer(1, 60), WORST_PHASE_NS);
+        FramePacer auto = new FramePacer(FramePacer.AUTO, 60);
+        Result adaptive = simulate(d, auto, WORST_PHASE_NS);
+        assertTrue("1-frame buffer repeats " + one.repeats, one.repeats > 50);
+        assertEquals(0, adaptive.repeats);
+        assertEquals(0, adaptive.dropped);
+        assertTrue("buffer " + auto.bufferNanos(), auto.bufferNanos() > FRAME_NS);
+        assertTrue(auto.bufferNanos() <= FramePacer.MAX_BUFFER_FRAMES * FRAME_NS);
+    }
+
+    @Test
+    public void autoShrinksOnASteadyConnectionWithoutStutter() {
+        // Frames within ±1 ms: after it has shrunk (1 ms a second from one frame), the buffer is a few milliseconds
+        FramePacer auto = new FramePacer(FramePacer.AUTO, 60);
+        assertTrue(auto.isAuto());
+        assertEquals(FRAME_NS, auto.bufferNanos());
+        Result r = simulate(delays(1800, 1_000_000L, 0, 0), auto, WORST_PHASE_NS);
+        assertTrue("buffer " + auto.bufferNanos(), auto.bufferNanos() < FRAME_NS / 2);
+        assertTrue(auto.bufferNanos() >= FRAME_NS / FramePacer.AUTO_MIN_DIVISOR);
+        // Shrinking moves the frames' due times across a refresh now and then: a few single repeats, no more
+        assertTrue("repeats " + r.repeats, r.repeats <= 3);
+        assertTrue("dropped " + r.dropped, r.dropped <= 3);
+    }
+
+    @Test
+    public void autoIgnoresFramesOffThePcsRhythm() {
+        // Every 4th frame is a picture Sunshine re-sent: it is stamped 1 ms after the frame before it, so it looks
+        // most of a frame late. Counted, a quarter of the frames would call for more than one frame of buffer
+        FramePacer auto = new FramePacer(FramePacer.AUTO, 60);
+        Result r = new Result();
+        auto.setOutput(r);
+        long lastPcUs = 0;
+        for (int i = 0; i < 1200; i++) {
+            long now = BASE_NS + i * FRAME_NS + 5_000_000L;
+            long pcUs = i % 4 == 3 ? lastPcUs + 1_000 : i * FRAME_NS / 1000;
+            lastPcUs = pcUs;
+            auto.onFrameDecoded(i, pcUs, now);
+            auto.onRefresh(now + 1_000_000L, FRAME_NS);
+        }
+        assertTrue("buffer " + auto.bufferNanos(), auto.bufferNanos() <= FRAME_NS / 2);
+    }
+
+    @Test
+    public void aFixedBufferNeverChanges() {
+        FramePacer pacer = new FramePacer(1, 60);
+        simulate(delays(600, 4_000_000L, 20, 40_000_000L), pacer, WORST_PHASE_NS);
+        assertTrue(!pacer.isAuto());
+        assertEquals(FRAME_NS, pacer.bufferNanos());
+    }
+
+    @Test
     public void bufferSetsTheDelay() {
         assertEquals(FRAME_NS, new FramePacer(1, 60).bufferNanos());
         assertEquals(2 * FRAME_NS, new FramePacer(2, 60).bufferNanos());

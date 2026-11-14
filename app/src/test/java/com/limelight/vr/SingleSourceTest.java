@@ -105,10 +105,13 @@ public class SingleSourceTest {
     @Test
     public void smoothVideoChoicesFitThePacer() throws IOException {
         int max = 0;
+        boolean auto = false;
         for (String v : arrayValues("vr_smooth_video_values")) {
             max = Math.max(max, Integer.parseInt(v));
+            auto |= Integer.parseInt(v) == FramePacer.AUTO;
         }
         assertEquals(FramePacer.MAX_BUFFER_FRAMES, max);
+        assertTrue("the Auto choice", auto);
     }
 
     @Test

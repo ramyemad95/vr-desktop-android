@@ -77,10 +77,12 @@ H,key,value                                     header: start, app, phone, strea
 F,frame,I|P,bytes,pc,host(0.1ms),rx,cmp,sub,in,out,fate,rel,latch
     fate: S shown, W overwritten on the surface, D dropped (newer frame due), O dropped (pacer full),
     X flushed with the decoder, N not tracked (no VR view)
-R,start,draw,latched frame,held                 one per VR refresh
+R,start,draw,latched frame,held,claim,render    one per VR refresh; draw includes the wait for a frame sent in it;
+                                                claim is the wait for the screen's buffer before start, render the
+                                                part of draw that drew the eyes
 L,t,first,last                                  frames lost on the network
 K,t,cause[(STALL)],repeats,prev,cur,late,pcGap=..,late=..,host=..,net=..,xfer=..,queue=..,decode=..,drawGap=..,fate=..
 S,t,summary   T,t,totals   V,t,verdict   E,t,event
-Y,t,phone state                                 unixMs, thermal, headroom, battC, cpuMHz, gpuMHz, wifi
+Y,t,phone state                                 unixMs, bufferMs (Smooth video: Auto), thermal, headroom, battC, cpuMHz, gpuMHz, wifi
 P,t,path,status,rtt,body                        the PC's host app: v1 mode, v2 stats (raw JSON)
 ```

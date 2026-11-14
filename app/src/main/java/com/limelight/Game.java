@@ -256,10 +256,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             LimeLog.info("VR: FC 27 mode: streaming " + prefConfig.width + "x" + prefConfig.height +
                     (prefConfig.enableHdr ? " HDR" : "") + " at " + (prefConfig.bitrate / 1000) + " Mbps");
         }
-        if (prefConfig.vrMode && prefConfig.vrSmoothVideoFrames > 0) {
+        if (prefConfig.vrMode && prefConfig.vrSmoothVideoFrames != 0) {
             framePacer = new FramePacer(prefConfig.vrSmoothVideoFrames, prefConfig.fps);
-            LimeLog.info("VR: smooth video with " + prefConfig.vrSmoothVideoFrames + " frame(s) of buffer (" +
-                    (framePacer.bufferNanos() / 1_000_000) + " ms)");
+            LimeLog.info("VR: smooth video with " + (framePacer.isAuto() ? "an automatic buffer, starting at " :
+                    prefConfig.vrSmoothVideoFrames + " frame(s) of buffer (") +
+                    (framePacer.bufferNanos() / 1_000_000) + " ms" + (framePacer.isAuto() ? "" : ")"));
         }
         if (prefConfig.frameLog) {
             startFrameLog();
@@ -681,7 +682,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     /** Frame timing log: records every frame of this stream, with the settings it runs with (docs/FRAME-LOG.md). */
     private void startFrameLog() {
         frameLogRecorder = FrameLogRecorder.start(this, getIntent().getStringExtra(EXTRA_HOST), prefConfig.fps,
-                framePacer != null ? framePacer.bufferNanos() : 0, prefConfig.vrMode);
+                framePacer != null ? framePacer.bufferNanos() : 0, framePacer != null && framePacer.isAuto(),
+                prefConfig.vrMode);
         if (frameLogRecorder == null) {
             return;
         }

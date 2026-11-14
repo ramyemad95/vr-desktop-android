@@ -182,7 +182,7 @@ public class PreferenceConfiguration {
     public boolean vrMatchPcResolution;
     public boolean vrFc27Mode; // A fixed 1080p HDR stream for EA SPORTS FC 27
     public boolean vrNativeColors; // HDR in the panel's own color range (Display P3) instead of sRGB
-    public int vrSmoothVideoFrames; // Frames of buffer for even frame pacing in VR; 0 shows each frame at once
+    public int vrSmoothVideoFrames; // Frames of buffer for even frame pacing in VR; 0 shows each frame at once, FramePacer.AUTO adapts
     public int vrBrightnessPercent; // Screen brightness while streaming in VR; 0 leaves it to the system
     public boolean vrHdrScreen; // Draw HDR to the phone's HDR screen instead of converting it to SDR
     public float vrHdrPeakNits; // HDR screen: the brightness whites are limited to, or 0 for as the game sends them
@@ -704,8 +704,9 @@ public class PreferenceConfiguration {
         config.vrHdrKnee = parseFloatPref(prefs, VR_HDR_COMPRESSION_PREF_STRING, res.getString(R.string.default_list_vr_hdr_compression));
         config.vrColorPercent = prefs.getInt(VR_COLOR_PREF_STRING, res.getInteger(R.integer.default_seekbar_vr_color));
         config.vrContrastGamma = parseFloatPref(prefs, VR_CONTRAST_PREF_STRING, res.getString(R.string.default_list_vr_contrast));
-        config.vrSmoothVideoFrames = Math.max(0, Math.min(FramePacer.MAX_BUFFER_FRAMES,
-                (int) parseFloatPref(prefs, VR_SMOOTH_VIDEO_PREF_STRING, res.getString(R.string.default_list_vr_smooth_video))));
+        int smoothVideo = (int) parseFloatPref(prefs, VR_SMOOTH_VIDEO_PREF_STRING, res.getString(R.string.default_list_vr_smooth_video));
+        config.vrSmoothVideoFrames = smoothVideo == FramePacer.AUTO ? FramePacer.AUTO :
+                Math.max(0, Math.min(FramePacer.MAX_BUFFER_FRAMES, smoothVideo));
         try {
             config.vrLensDistanceMm = Integer.parseInt(prefs.getString(VR_LENS_DISTANCE_PREF_STRING, res.getString(R.string.default_list_vr_lens_distance)));
         } catch (NumberFormatException e) {
