@@ -8,7 +8,10 @@
 #   scripts/vr-ab.sh -                the same, from stdin
 #
 # Keys (unset = the real setting): frame_half 0/1, hq 0/1, asd 0/1, sharp 0..100, hq_sharp 0..100, lod_bias,
-# hq_lod, hq_spread, aniso 1..16, freeze_pose 1, split 1. See docs/VR-RENDERER.md, "Debug tuning".
+# hq_lod, hq_spread, aniso 1..16, freeze_pose 1, split 1, dither 0/1, lp 0/1, bounds 0/1, shadows 0..100,
+# linear 0/1, surround 0/1, d3 0..100, d3_zero 0..100, d3_near 0..20, d3_far 0..6 (degrees),
+# d3_remap 0/1, screen_m 0.5..10.
+# See docs/VR-RENDERER.md, "Debug tuning".
 #
 # Environment: BASE="freeze_pose=1" is added to every variant (BASE= for none); OUT=dir; SETTLE=0.5 seconds between
 # the confirmation and the screenshot; TIMEOUT=8 seconds to wait for it; ANALYZE=0 skips scripts/vr-ab-analyze.py;
@@ -17,7 +20,7 @@ set -euo pipefail
 ADB="${ADB:-adb}"
 command -v "$ADB" >/dev/null 2>&1 || ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 PREFIX=debug.vrdesktop.
-KEYS="frame_half hq asd sharp hq_sharp lod_bias hq_lod hq_spread aniso freeze_pose split"
+KEYS="frame_half hq asd sharp hq_sharp lod_bias hq_lod hq_spread aniso freeze_pose split dither lp bounds shadows linear surround d3 d3_zero d3_near d3_far d3_remap screen_m"
 BASE="${BASE-freeze_pose=1}"
 SETTLE="${SETTLE:-0.5}"
 TIMEOUT="${TIMEOUT:-8}"
@@ -44,7 +47,7 @@ frame_full_plain: frame_half=0 hq=0 asd=0 sharp=0
 case "${1:-}" in
   "") variants="$DEFAULT_VARIANTS" ;;
   -) variants="$(cat)" ;;
-  -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) variants="$(cat "$1")" ;;
 esac
 

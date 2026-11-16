@@ -158,4 +158,94 @@ public class VrDebugTuningTest {
         poller.poll(0);
         assertEquals(null, poller.poll(VrDebugTuning.Poller.INTERVAL_NANOS - 1));
     }
+
+    @Test
+    public void shadowDetailFollowsTheSettingUntilSet() {
+        PictureSettings setting = PictureSettings.STANDARD.withShadows(0.3f);
+        assertTrue(VrDebugTuning.NONE.picture(setting) == setting);
+        PictureSettings tuned = tuning("shadows", "55").picture(setting);
+        assertEquals(0.55f, tuned.shadows, 1e-6f);
+        assertEquals(setting.gamma, tuned.gamma, 0f);
+        assertEquals(0f, tuning("shadows", "0").picture(setting).shadows, 0f);
+        assertEquals(1f, tuning("shadows", "400").picture(setting).shadows, 0f);
+        assertTrue(tuning("shadows", "lots").picture(setting) == setting);
+        assertEquals("{shadows=55.0}", tuning("shadows", "55").toString());
+    }
+
+    @Test
+    public void linearLightFollowsTheSettingUntilSet() {
+        assertTrue(VrDebugTuning.NONE.linearLight(true));
+        assertFalse(VrDebugTuning.NONE.linearLight(false));
+        assertFalse(tuning("linear", "0").linearLight(true));
+        assertTrue(tuning("linear", "1").linearLight(false));
+        // Neither 0 nor 1: the setting
+        assertTrue(tuning("linear", "2").linearLight(true));
+        assertFalse(tuning("linear", "on").linearLight(false));
+        assertEquals("{shadows=55.0, linear=1}", tuning("linear", "1", "shadows", "55").toString());
+        // The renderer decides whether the frame texture can be linear light and tells the shader: the property
+        // alone doesn't change the shader
+        assertEquals(VrShaders.eyeFragmentShader(false, PictureSettings.STANDARD, false, false, false, false, true),
+                VrShaders.eyeFragmentShader(false, PictureSettings.STANDARD, false, false, false, false, true,
+                        VrShaders.LOD_BIAS, tuning("linear", "1")));
+    }
+
+    @Test
+    public void blackSurroundingsFollowTheSettingUntilSet() {
+        assertTrue(VrDebugTuning.NONE.blackSurroundings(true));
+        assertFalse(VrDebugTuning.NONE.blackSurroundings(false));
+        assertFalse(tuning("surround", "0").blackSurroundings(true));
+        assertTrue(tuning("surround", "1").blackSurroundings(false));
+        assertFalse(tuning("surround", "black").blackSurroundings(false));
+        assertEquals("{linear=0, surround=1}", tuning("surround", "1", "linear", "0").toString());
+    }
+
+    @Test
+    public void ai3dStrengthFollowsTheSettingUntilSet() {
+        assertEquals(0.5f, VrDebugTuning.NONE.depth3d(0.5f), 0f);
+        assertEquals(0f, VrDebugTuning.NONE.depth3d(0f), 0f);
+        assertEquals(0f, tuning("d3", "0").depth3d(0.5f), 0f);
+        assertEquals(0.8f, tuning("d3", "80").depth3d(0f), 1e-6f);
+        assertEquals(1f, tuning("d3", "250").depth3d(0f), 0f);
+        assertEquals(0.5f, tuning("d3", "deep").depth3d(0.5f), 0f);
+        assertEquals("{surround=1, d3=80.0}", tuning("d3", "80", "surround", "1").toString());
+        // The shape knobs fall back to the defaults until set, and are clamped
+        VrDebugTuning none = VrDebugTuning.NONE;
+        assertEquals(0.8f, none.depthZero(0.8f), 0f);
+        assertEquals(4f, none.depthNear(4f), 0f);
+        assertEquals(1.5f, none.depthFar(1.5f), 0f);
+        assertTrue(none.depthRemap(true));
+        assertEquals(2f, none.screenDistance(2f), 0f);
+        VrDebugTuning t = tuning("d3_zero", "60", "d3_near", "40", "d3_far", "2.5", "d3_remap", "0", "screen_m", "0.1");
+        assertEquals(0.6f, t.depthZero(0.8f), 1e-6f);
+        assertEquals(20f, t.depthNear(4f), 0f);
+        assertEquals(2.5f, t.depthFar(1.5f), 0f);
+        assertFalse(t.depthRemap(true));
+        assertEquals(0.5f, t.screenDistance(2f), 0f);
+    }
+
+    @Test
+    public void smoothGradientsAndLowPersistenceFollowTheSettingUntilSet() {
+        assertTrue(VrDebugTuning.NONE.dither(true));
+        assertFalse(VrDebugTuning.NONE.dither(false));
+        assertFalse(tuning("dither", "0").dither(true));
+        assertTrue(tuning("dither", "1").dither(false));
+        assertTrue(VrDebugTuning.NONE.lowPersistence(true));
+        assertFalse(tuning("lp", "0").lowPersistence(true));
+        assertTrue(tuning("lp", "1").lowPersistence(false));
+        assertEquals("{dither=1, lp=0}", tuning("lp", "0", "dither", "1").toString());
+
+        // Off over the setting, on over it, and each half its own in the split view
+        String s = VrShaders.eyeFragmentShader(false, PictureSettings.STANDARD, false, false, false, false, true,
+                VrShaders.LOD_BIAS, tuning("dither", "0"), true);
+        assertFalse(s.contains("#define DITHER"));
+        s = VrShaders.eyeFragmentShader(false, PictureSettings.STANDARD, false, false, false, false, true,
+                VrShaders.LOD_BIAS, tuning("dither", "1"), false);
+        assertTrue(s.contains("#define DITHER_AMOUNT 1.0\n"));
+        s = VrShaders.eyeFragmentShader(false, PictureSettings.STANDARD, false, false, false, false, true,
+                VrShaders.LOD_BIAS, tuning("split", "1", "dither", "0"), true);
+        assertTrue(s.contains("#define DITHER_AMOUNT (uv.x < 0.5 ? 1.0 : 0.0)\n"));
+        s = VrShaders.eyeFragmentShader(false, PictureSettings.STANDARD, false, false, false, false, true,
+                VrShaders.LOD_BIAS, tuning("split", "1", "dither", "1"), false);
+        assertTrue(s.contains("#define DITHER_AMOUNT (uv.x < 0.5 ? 0.0 : 1.0)\n"));
+    }
 }

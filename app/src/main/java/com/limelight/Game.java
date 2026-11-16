@@ -36,6 +36,7 @@ import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.vr.DepthClient;
 import com.limelight.vr.ModeFollower;
 import com.limelight.vr.PcDisplayMode;
 import com.limelight.vr.PcModeClient;
@@ -159,6 +160,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     // VR "Resolution: match the PC": the host app's display mode, and the follower that restarts the stream when a
     // game changes it (main thread, except the client's watcher)
     private PcModeClient pcModeClient;
+    /** AI 3D: the PC host app's depth stream, or null when the setting is off. */
+    private DepthClient depthClient;
     private FramePacer framePacer; // Smooth video in VR, or null
     private FrameLogRecorder frameLogRecorder; // Frame timing log, or null
     private PcDisplayMode streamPcMode;
@@ -677,6 +680,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (pcModeClient != null) {
             pcModeClient.stop();
         }
+        if (depthClient != null) {
+            depthClient.stop();
+            depthClient = null;
+        }
     }
 
     /** Frame timing log: records every frame of this stream, with the settings it runs with (docs/FRAME-LOG.md). */
@@ -690,12 +697,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         frameLogRecorder.header("settings", String.format((Locale) null,
                 "%dx%d %d fps %d kbps, format %s, HDR %b, FC 27 mode %b, match the PC %b, VR %b, smooth video %d, " +
                         "frame pacing %d, refresh %d, HDR screen %b, HQ scaling %b, anti screen-door %b, 3D %s, " +
-                        "stats panel %b",
+                        "stats panel %b, smooth gradients %b, low persistence %b, color %d%%, contrast gamma %.1f, " +
+                        "shadow detail %d%%, linear light %b, black surroundings %b, AI 3D %d%%",
                 prefConfig.width, prefConfig.height, prefConfig.fps, prefConfig.bitrate, prefConfig.videoFormat,
                 prefConfig.enableHdr, prefConfig.vrFc27Mode, prefConfig.vrMatchPcResolution, prefConfig.vrMode,
                 prefConfig.vrSmoothVideoFrames, prefConfig.framePacing, prefConfig.vrRefreshRate,
                 prefConfig.vrHdrScreen, prefConfig.vrHqScaling, prefConfig.vrAntiScreenDoor, prefConfig.vrStereoMode,
-                prefConfig.vrStatsPanel));
+                prefConfig.vrStatsPanel, prefConfig.vrSmoothGradients, prefConfig.vrLowPersistence,
+                prefConfig.vrColorPercent, prefConfig.vrContrastGamma, prefConfig.vrShadowsPercent,
+                prefConfig.vrLinearLight, prefConfig.vrBlackSurroundings,
+                prefConfig.vrAi3d ? prefConfig.vrAi3dDepthPercent : 0));
         Display display = getWindowManager().getDefaultDisplay();
         StringBuilder modes = new StringBuilder();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -727,10 +738,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         metrics.xdpi, metrics.ydpi, metrics.densityDpi),
                 VrConfig.sharpnessFromPercent(prefConfig.vrSharpness), prefConfig.vrRecenterVertically,
                 prefConfig.vrNativeColors, new PictureSettings(prefConfig.vrHdrWhiteNits, prefConfig.vrHdrKnee,
-                        prefConfig.vrColorPercent / 100f, prefConfig.vrContrastGamma, prefConfig.vrHdrPeakNits),
+                        prefConfig.vrColorPercent / 100f, prefConfig.vrContrastGamma, prefConfig.vrHdrPeakNits,
+                        prefConfig.vrShadowsPercent / 100f),
                 prefConfig.vrAntiScreenDoor,
                 prefConfig.vrStereoMode, prefConfig.vrHqScaling,
-                VrConfig.softnessFromPercent(prefConfig.vrSoftness), prefConfig.vrHalveFrame);
+                VrConfig.softnessFromPercent(prefConfig.vrSoftness), prefConfig.vrHalveFrame,
+                prefConfig.vrSmoothGradients, prefConfig.vrLowPersistence, prefConfig.vrLinearLight,
+                prefConfig.vrBlackSurroundings, prefConfig.vrAi3d ? prefConfig.vrAi3dDepthPercent / 100f : 0f);
 
         // Inside a headset the light sensor is covered, so automatic brightness dims the screen; this setting holds
         // it at a fixed level while streaming
@@ -763,6 +777,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         });
         vrView.setFramePacer(framePacer);
         vrView.setFrameLog(frameLogRecorder != null ? frameLogRecorder.log() : null);
+        // AI 3D: the PC works out depth only while this is connected. 3D Mode's frames already hold both eyes.
+        String depthHost = getIntent().getStringExtra(EXTRA_HOST);
+        if (prefConfig.vrAi3d && !prefConfig.vrStereoMode.isStereo() && depthHost != null && depthClient == null) {
+            depthClient = new DepthClient(depthHost, this::logFrameEvent);
+            vrView.setDepthClient(depthClient);
+            depthClient.start();
+        }
 
         // The StreamView stays in place underneath, so it keeps input focus for keyboards and mice
         FrameLayout parent = (FrameLayout) streamView.getParent();

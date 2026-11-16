@@ -50,7 +50,10 @@ The files are on the phone in `Android/data/io.github.ramyemad95.vrdesktop.debug
   in 25–40 ms is a frame the PC didn't capture.
 - **The PC**: the display mode over time and, with the VR Desktop Host app running, the game's own presents
   (PresentMon), the GPU and its video encoder (docs/PROTOCOL.md, v2).
-- **The phone**: thermal status, battery temperature, CPU clocks, the Wi-Fi link.
+- **The phone**: thermal status, battery temperature, CPU clocks, the Wi-Fi link, and the GPU: how busy it is,
+  the clock it runs at (heat lowers the highest one it may use; at 97% busy or more it can't keep up and frames
+  are dropped), and its time per stage: copying a video frame into the frame texture, that texture's mipmaps, and
+  drawing the eyes (`GpuStageTimer`: GL timer queries on one refresh in 16).
 - **The 10 worst seconds**, with the game's numbers on the PC for the same second.
 
 All times are printed as the phone's wall clock, so they line up with what you saw and with the PC's logs (Sunshine's
@@ -83,6 +86,7 @@ R,start,draw,latched frame,held,claim,render    one per VR refresh; draw include
 L,t,first,last                                  frames lost on the network
 K,t,cause[(STALL)],repeats,prev,cur,late,pcGap=..,late=..,host=..,net=..,xfer=..,queue=..,decode=..,drawGap=..,fate=..
 S,t,summary   T,t,totals   V,t,verdict   E,t,event
-Y,t,phone state                                 unixMs, bufferMs (Smooth video: Auto), thermal, headroom, battC, cpuMHz, gpuMHz, wifi
+Y,t,phone state                                 unixMs, bufferMs (Smooth video: Auto), thermal, headroom, battC, cpuMHz, gpuMHz,
+                                                gpuBusy, gpuMs (GPU ms per measured refresh: frame copy/mipmaps/eyes), wifi
 P,t,path,status,rtt,body                        the PC's host app: v1 mode, v2 stats (raw JSON)
 ```

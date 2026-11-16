@@ -66,6 +66,25 @@ public final class LensDistortion {
     public static final int RIGHT_EYE = 1;
 
     /**
+     * The lens center of one eye, in pixels from the left edge of that eye's half of the screen. The two centers
+     * sit symmetrically around the middle of the screen.
+     */
+    public static float lensCenterX(int eye, int screenWidthPx, float metersPerPixel, ViewerProfile viewer) {
+        float halfLensPx = viewer.interLensDistance / 2f / metersPerPixel;
+        return eye == LEFT_EYE ? screenWidthPx / 2f - halfLensPx : halfLensPx;
+    }
+
+    /** The lens centers' height: the middle of the screen. */
+    public static float lensCenterY(int screenHeightPx) {
+        return screenHeightPx / 2f;
+    }
+
+    /** How many pixels on the phone one unit of tangent (of the angle from the lens axis, screen side) covers. */
+    public static float pixelsPerTan(float metersPerPixel, ViewerProfile viewer) {
+        return viewer.screenToLensDistance / metersPerPixel;
+    }
+
+    /**
      * Builds the mesh for one eye.
      *
      * @param eye             {@link #LEFT_EYE} or {@link #RIGHT_EYE}
@@ -82,10 +101,9 @@ public final class LensDistortion {
         }
 
         float eyeWidthPx = screenWidthPx / 2f;
-        float halfLensPx = viewer.interLensDistance / 2f / metersPerPixel;
-        // Lens centers are placed symmetrically around the middle of the screen, at mid-height.
-        float lensXPx = eye == LEFT_EYE ? eyeWidthPx - halfLensPx : halfLensPx;
-        float lensYPx = screenHeightPx / 2f;
+        float lensXPx = lensCenterX(eye, screenWidthPx, metersPerPixel, viewer);
+        float lensYPx = lensCenterY(screenHeightPx);
+        // The inverse of pixelsPerTan()
         float metersToTan = metersPerPixel / viewer.screenToLensDistance;
 
         float[] vertices = new float[gridSize * gridSize * EyeMesh.FLOATS_PER_VERTEX];

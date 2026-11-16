@@ -30,11 +30,61 @@ public final class VrConfig {
     public final float softness;
     /** Whether a stream much larger than an eye's screen is halved on the way in; see {@link #frameTargetSize}. */
     public final boolean halveLargeFrames;
+    /** Smooth gradients: noise of half a step before the picture is rounded to the screen's bits; see {@link VrShaders}. */
+    public final boolean dither;
+    /** Low persistence: the picture is lit every other refresh on a fast display; see {@link LowPersistence}. */
+    public final boolean lowPersistence;
+    /**
+     * Linear-light scaling: the picture is shrunk by averaging its pixels' light instead of their coded values; see
+     * {@link VrShaders#FRAME_TO_SCREEN_FUNCTION}.
+     */
+    public final boolean linearLight;
+    /** Black surroundings: nothing is lit around the virtual screen; see {@link VrShaders}. */
+    public final boolean blackSurroundings;
+    /** AI 3D: how strongly the picture is shifted per eye by the PC's depth map, 0 (off) to 1; see {@link DepthClient}. */
+    public final float depth3d;
 
     public VrConfig(ViewerProfile viewer, float screenWidthDegrees, int videoWidth, int videoHeight, float metersPerPixel,
                     float sharpness, boolean recenterVertically, boolean nativeColors, PictureSettings picture,
                     boolean antiScreenDoor, StereoMode stereoMode, boolean hqScaling, float softness,
                     boolean halveLargeFrames) {
+        this(viewer, screenWidthDegrees, videoWidth, videoHeight, metersPerPixel, sharpness, recenterVertically,
+                nativeColors, picture, antiScreenDoor, stereoMode, hqScaling, softness, halveLargeFrames, false, false);
+    }
+
+    public VrConfig(ViewerProfile viewer, float screenWidthDegrees, int videoWidth, int videoHeight, float metersPerPixel,
+                    float sharpness, boolean recenterVertically, boolean nativeColors, PictureSettings picture,
+                    boolean antiScreenDoor, StereoMode stereoMode, boolean hqScaling, float softness,
+                    boolean halveLargeFrames, boolean dither, boolean lowPersistence) {
+        this(viewer, screenWidthDegrees, videoWidth, videoHeight, metersPerPixel, sharpness, recenterVertically,
+                nativeColors, picture, antiScreenDoor, stereoMode, hqScaling, softness, halveLargeFrames, dither,
+                lowPersistence, false);
+    }
+
+    public VrConfig(ViewerProfile viewer, float screenWidthDegrees, int videoWidth, int videoHeight, float metersPerPixel,
+                    float sharpness, boolean recenterVertically, boolean nativeColors, PictureSettings picture,
+                    boolean antiScreenDoor, StereoMode stereoMode, boolean hqScaling, float softness,
+                    boolean halveLargeFrames, boolean dither, boolean lowPersistence, boolean linearLight) {
+        this(viewer, screenWidthDegrees, videoWidth, videoHeight, metersPerPixel, sharpness, recenterVertically,
+                nativeColors, picture, antiScreenDoor, stereoMode, hqScaling, softness, halveLargeFrames, dither,
+                lowPersistence, linearLight, false);
+    }
+
+    public VrConfig(ViewerProfile viewer, float screenWidthDegrees, int videoWidth, int videoHeight, float metersPerPixel,
+                    float sharpness, boolean recenterVertically, boolean nativeColors, PictureSettings picture,
+                    boolean antiScreenDoor, StereoMode stereoMode, boolean hqScaling, float softness,
+                    boolean halveLargeFrames, boolean dither, boolean lowPersistence, boolean linearLight,
+                    boolean blackSurroundings) {
+        this(viewer, screenWidthDegrees, videoWidth, videoHeight, metersPerPixel, sharpness, recenterVertically,
+                nativeColors, picture, antiScreenDoor, stereoMode, hqScaling, softness, halveLargeFrames, dither,
+                lowPersistence, linearLight, blackSurroundings, 0f);
+    }
+
+    public VrConfig(ViewerProfile viewer, float screenWidthDegrees, int videoWidth, int videoHeight, float metersPerPixel,
+                    float sharpness, boolean recenterVertically, boolean nativeColors, PictureSettings picture,
+                    boolean antiScreenDoor, StereoMode stereoMode, boolean hqScaling, float softness,
+                    boolean halveLargeFrames, boolean dither, boolean lowPersistence, boolean linearLight,
+                    boolean blackSurroundings, float depth3d) {
         this.viewer = viewer;
         this.screenWidthDegrees = screenWidthDegrees;
         this.videoWidth = videoWidth;
@@ -49,6 +99,11 @@ public final class VrConfig {
         this.hqScaling = hqScaling;
         this.softness = Float.isNaN(softness) ? 0f : Math.max(0f, Math.min(1f, softness));
         this.halveLargeFrames = halveLargeFrames;
+        this.dither = dither;
+        this.lowPersistence = lowPersistence;
+        this.linearLight = linearLight;
+        this.blackSurroundings = blackSurroundings;
+        this.depth3d = Float.isNaN(depth3d) ? 0f : Math.max(0f, Math.min(1f, depth3d));
     }
 
     /** How many frame pixels per eye pixel the frame texture keeps at least, so halving it loses nothing visible. */

@@ -109,6 +109,22 @@ public class VrConfigTest {
         assertFalse(soft.halveLargeFrames);
     }
 
+    @Test
+    public void linearLightIsOffUnlessAskedFor() {
+        assertFalse(config(0.3f, StereoMode.OFF, 0f, false).linearLight);
+        assertTrue(new VrConfig(ViewerProfile.NO_LENS, 90f, 3840, 2160, 5e-5f, 0.3f, true, false, null, false,
+                StereoMode.OFF, false, 0f, false, true, false, true).linearLight);
+    }
+
+    @Test
+    public void blackSurroundingsAreOffUnlessAskedFor() {
+        assertFalse(config(0.3f, StereoMode.OFF, 0f, false).blackSurroundings);
+        VrConfig black = new VrConfig(ViewerProfile.NO_LENS, 90f, 3840, 2160, 5e-5f, 0.3f, true, false, null, false,
+                StereoMode.OFF, false, 0f, false, true, false, false, true);
+        assertTrue(black.blackSurroundings);
+        assertFalse(black.linearLight);
+    }
+
     /** A config with the values these tests don't look at filled in. */
     private static VrConfig config(float sharpness, StereoMode stereoMode, float softness, boolean halveLargeFrames) {
         return new VrConfig(ViewerProfile.NO_LENS, 90f, 3840, 2160, 5e-5f, sharpness, true, false, null, false,

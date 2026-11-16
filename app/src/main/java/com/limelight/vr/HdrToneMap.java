@@ -219,6 +219,8 @@ public final class HdrToneMap {
      *   <li>Contrast: the pixel's luminance raised to {@link PictureSettings#contrastExponent()} around {@link #HDR_CONTRAST_PIVOT_NITS},
      *   keeping its color;</li>
      *   <li>Color: saturation around the luminance;</li>
+     *   <li>Shadow detail: the gain an SDR pixel of the same brightness gets ({@link PictureSettings#shadowGain},
+     *   with the HDR white level as white), taken to linear light;</li>
      *   <li>HDR highlights: the brightest channel rolled off toward {@link PictureSettings#hdrPeakNits} from half
      *   of it, the other two scaled with it.</li>
      * </ol>
@@ -248,6 +250,17 @@ public final class HdrToneMap {
         }
         for (int i = 0; i < 3; i++) {
             lin[i] = Math.max(luma + (lin[i] - luma) * picture.saturation, 0f);
+        }
+        float lift = picture.shadowLift();
+        if (lift > 0f) {
+            float brightness = PictureSettings.shadowBrightness(
+                    BT2020_LUMA[0] * lin[0] + BT2020_LUMA[1] * lin[1] + BT2020_LUMA[2] * lin[2],
+                    Math.max(lin[0], Math.max(lin[1], lin[2]))) / picture.hdrWhiteNits;
+            float coded = (float) Math.pow(Math.min(brightness, 1f), 1 / PictureSettings.PHONE_GAMMA);
+            float scale = (float) Math.pow(PictureSettings.shadowGain(coded, lift), PictureSettings.PHONE_GAMMA);
+            for (int i = 0; i < 3; i++) {
+                lin[i] *= scale;
+            }
         }
         float peak = picture.hdrPeakNits;
         if (peak > 0f) {
@@ -300,7 +313,8 @@ public final class HdrToneMap {
         float gain = picture.hdrGain();
         float contrast = picture.contrastExponent();
         float peak = picture.hdrPeakNits / (float) PQ_MAX_NITS;
-        if (picture.saturation == 1f && !nativeColors && gain == 1f && contrast == 1f && peak == 0f) {
+        float lift = picture.shadowLift();
+        if (picture.saturation == 1f && !nativeColors && gain == 1f && contrast == 1f && peak == 0f && lift == 0f) {
             return functions + "vec3 hdrForPq(vec3 pq) {\n    return pq;\n}\n";
         }
         float[] st = BT2020_NATIVE_STRETCH;
@@ -320,6 +334,13 @@ public final class HdrToneMap {
                 (picture.saturation == 1f ? "" :
                         "    float luma = dot(lin, " + lumaWeights + ");\n" +
                         "    lin = max(vec3(luma) + (lin - vec3(luma)) * " + PictureSettings.glsl(picture.saturation) + ", 0.0);\n") +
+                (lift == 0f ? "" :
+                        "    float dark = max(1.0 - pow(min((dot(lin, " + lumaWeights + ") + max(max(lin.r, lin.g), lin.b)) * " +
+                        PictureSettings.glsl(PictureSettings.SHADOW_BRIGHTNESS_WEIGHT * (float) PQ_MAX_NITS / picture.hdrWhiteNits) +
+                        ", 1.0), " + PictureSettings.glsl(1 / PictureSettings.PHONE_GAMMA) + ") * " +
+                        PictureSettings.glsl(1 / PictureSettings.SHADOW_PIVOT) + ", 0.0);\n" +
+                        "    lin *= pow(1.0 + " + PictureSettings.glsl(lift) + " * dark * dark, " +
+                        PictureSettings.glsl(PictureSettings.PHONE_GAMMA) + ");\n") +
                 (peak == 0f ? "" :
                         "    float m = max(max(lin.r, lin.g), lin.b);\n" +
                         "    if (m > " + PictureSettings.glsl(0.5f * peak) + ") {\n" +

@@ -338,6 +338,9 @@
     <string name="vr_contrast_22">Gamma 2.2 (accurate)</string>
     <string name="vr_contrast_23">Gamma 2.3</string>
     <string name="vr_contrast_24">Gamma 2.4 (deeper, like a TV in a dark room)</string>
+    <string name="title_seekbar_vr_shadows">Shadow detail</string>
+    <string name="summary_seekbar_vr_shadows">Brightens only the dark parts of the picture, so what is in the shadows is easier to see, like a TV\'s Shadow Detail control. Black stays black, and mid-tones and bright parts don\'t change. 0% is the picture as sent; too much makes dark scenes look flat and shows the video\'s compression.</string>
+    <string name="suffix_seekbar_vr_shadows" formatted="false">%</string>
     <string name="title_list_vr_smooth_video">Smooth video</string>
     <string name="summary_list_vr_smooth_video">Shows the game\'s frames at the steady pace the PC made them, instead of each one the moment it\'s decoded, so small timing wobbles on the network or in the decoder don\'t show up as stutter. A bigger buffer absorbs bigger hiccups but delays the picture a little more. Auto sizes the buffer from how unevenly frames have been arriving in the last few seconds: small on a steady connection, up to 2 frames on a bumpy one. Head tracking isn\'t delayed.</string>
     <string name="vr_smooth_video_auto">Auto: follows the connection (4 to 33 ms at 60 FPS)</string>
@@ -373,12 +376,26 @@
     <string name="vr_3d_mode_sbs_rl">Side by side (right eye first)</string>
     <string name="vr_3d_mode_tb">Top and bottom</string>
     <string name="vr_no_head_tracking">This phone has no rotation sensor, so the virtual screen can\'t stay in place when you move your head.</string>
+    <string name="title_checkbox_vr_ai_3d">AI 3D (any picture in 3D)</string>
+    <string name="summary_checkbox_vr_ai_3d">Gives any game, film or desktop depth. The VR Desktop Host app on the PC estimates how far away each part of the picture is, and each eye sees the picture shifted a little by that. The depth is a guess: expect halos around people and objects, and text or scoreboards at the wrong depth. It uses some of the PC\'s graphics card while it is on, and needs a host app with the depth stream; without one the picture stays flat. Off with 3D Mode.</string>
+    <string name="title_seekbar_vr_ai_3d_depth">AI 3D depth</string>
+    <string name="summary_seekbar_vr_ai_3d_depth">How far apart the near and far parts of the picture are. Lower is easier on the eyes and shows fewer halos.</string>
+    <string name="suffix_seekbar_vr_ai_3d_depth" formatted="false">%</string>
     <string name="title_checkbox_vr_ultimate_quality">Ultimate High Quality</string>
     <string name="summary_checkbox_vr_ultimate_quality">Puts picture quality ahead of speed and battery. Turns on High-quality scaling and Anti screen-door and keeps 4K frames at full size, whatever those switches say. Picture softness and Sharpness stay as you set them.</string>
     <string name="title_checkbox_vr_hq_scaling">High-quality scaling</string>
     <string name="summary_checkbox_vr_hq_scaling">The stream has more pixels than the phone can show on the virtual screen, so it\'s shrunk to fit. This reads the picture four times per screen pixel instead of once: less shimmer and false detail on grass, nets, the crowd and text, and a truer picture. Costs more graphics work.</string>
+    <string name="title_checkbox_vr_linear_light">Linear-light scaling</string>
+    <string name="summary_checkbox_vr_linear_light">The stream is shrunk to fit the phone\'s pixels by averaging neighboring pixels. Averaging their stored values, as usual, makes thin bright detail too dark: small white text, pitch lines, nets, lights in the crowd. This averages their light instead, so that detail keeps its brightness. Thin dark detail on a bright background, like black text on a white page, gets lighter. Not used on the phone\'s HDR screen.</string>
     <string name="title_checkbox_vr_anti_screen_door">Anti screen-door</string>
     <string name="summary_checkbox_vr_anti_screen_door">Makes the pixel grid stand out less. The phone\'s screen has half as many red and blue subpixels as green ones, so sharp color detail sparkles and shows a colored mesh through the lenses. This softens only the color of fine detail and keeps brightness, and so text, sharp; Sharpness then sharpens brightness only. The black gaps between pixels are physical: a matte screen protector hides them best, with Sharpness to win back detail.</string>
+    <string name="title_checkbox_vr_smooth_gradients">Smooth gradients</string>
+    <string name="summary_checkbox_vr_smooth_gradients">Dark skies, shadows and fog can show as flat bands with visible edges, and an OLED screen shows them most near black. This adds a grain finer than one shade step, which the eye blends into the shades in between. Black stays fully black. It can\'t remove bands that are already in the stream from the PC.</string>
+    <string name="title_checkbox_vr_black_surroundings">Black surroundings</string>
+    <string name="summary_checkbox_vr_black_surroundings">Around the virtual screen the view shows a dim grey gradient, lighter above the horizon, which tells you where you are looking. Those pixels are lit, and in dark scenes their light scatters in the lenses and lies over the picture\'s blacks. This leaves everything around the screen black, with the pixels off, so the screen floats in the dark. The centering line between the eyes is left out too.</string>
+    <string name="title_checkbox_vr_low_persistence">Low persistence (less motion blur)</string>
+    <string name="summary_checkbox_vr_low_persistence">Lights the picture on every other screen refresh and keeps the screen black in between, as OLED VR headsets do, so the picture smears less when you turn your head or follow the ball. The picture is half as bright (raise Screen brightness in VR) and some people see it flicker. It needs a 120 Hz screen, so the view runs at the highest refresh rate while this is on, whatever Refresh rate says; on Samsung phones set Settings → Display → Motion smoothness to Adaptive. At 60 Hz it does nothing.</string>
+    <string name="vr_low_persistence_needs_fast">Low persistence needs a 120 Hz screen, and the system allows %1$d Hz, so it stays off. On Samsung phones, set Settings → Display → Motion smoothness to Adaptive.</string>
     <string name="title_seekbar_vr_sharpness">Sharpness</string>
     <string name="summary_seekbar_vr_sharpness">Sharpens the PC screen to make up for the softening of the lenses and the downscale. Try 30–50%; too much adds halos around text.</string>
     <string name="suffix_seekbar_vr_sharpness" formatted="false">%</string>

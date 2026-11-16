@@ -338,6 +338,11 @@ public final class FrameLogRecorder {
         if (busy >= 0) {
             sb.append(",gpuBusy=").append(busy).append('%');
         }
+        String gpuTimes = log.takeGpuTimes();
+        if (gpuTimes != null) {
+            // GPU milliseconds per measured refresh: frame copy / mipmaps / eyes
+            sb.append(",gpuMs=").append(gpuTimes);
+        }
         WifiManager wifi = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
         if (wifi != null) {
             @SuppressWarnings("deprecation")

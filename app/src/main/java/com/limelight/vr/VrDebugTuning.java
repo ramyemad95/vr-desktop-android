@@ -19,7 +19,7 @@ final class VrDebugTuning {
     static final String PREFIX = "debug.vrdesktop.";
     /** Property names after the prefix. "tag" comes first: see {@link Poller}. */
     static final String[] KEYS = {"tag", "frame_half", "hq", "asd", "sharp", "hq_sharp", "lod_bias", "hq_lod",
-            "hq_spread", "aniso", "freeze_pose", "split"};
+            "hq_spread", "aniso", "freeze_pose", "split", "dither", "lp", "bounds", "shadows", "linear", "surround", "d3", "d3_zero", "d3_near", "d3_far", "d3_remap", "screen_m"};
 
     /** No property set: the real settings. */
     static final VrDebugTuning NONE = parse(new LinkedHashMap<String, String>());
@@ -40,6 +40,28 @@ final class VrDebugTuning {
     final boolean freezePose;
     /** The real settings on the screen's left half, these on its right half (shader settings only). */
     final boolean split;
+    /** Smooth gradients and low persistence: 0 = off, 1 = on, -1 = the setting. */
+    final int dither, lp;
+    /** 0 = the eye shader runs on every pixel, as before {@link ScreenBounds}; anything else = only where the screen is. */
+    final int bounds;
+    /** Shadow detail 0..1, or NaN for the setting. */
+    final float shadows;
+    /**
+     * Linear-light scaling: 0 = off, 1 = on, -1 = the setting. It is the frame texture's format, so in the split
+     * view it applies to both halves.
+     */
+    final int linear;
+    /** Black surroundings: 0 = the dim gradient, 1 = black, -1 = the setting. The whole view, also in the split view. */
+    final int surround;
+    /** AI 3D strength 0..1 (0 is off), or NaN for the setting. */
+    final float d3;
+    /**
+     * AI 3D's shape: the depth that stays in the screen's plane (0..1), the near gain, the farthest part's
+     * separation in degrees, each NaN for the default; percentile remapping 0/1/-1; the virtual screen's distance in
+     * meters, or NaN for the renderer's.
+     */
+    final float d3Zero, d3Near, d3Far, screenMeters;
+    final int d3Remap;
 
     private final String text;
 
@@ -63,6 +85,21 @@ final class VrDebugTuning {
         aniso = Float.isNaN(a) ? 0 : Math.round(a);
         freezePose = flag(p, "freeze_pose", sb) == 1;
         split = flag(p, "split", sb) == 1;
+        dither = flag(p, "dither", sb);
+        lp = flag(p, "lp", sb);
+        bounds = flag(p, "bounds", sb);
+        percent = number(p, "shadows", 0f, 100f, sb);
+        shadows = percent / 100f;
+        linear = flag(p, "linear", sb);
+        surround = flag(p, "surround", sb);
+        percent = number(p, "d3", 0f, 100f, sb);
+        d3 = percent / 100f;
+        percent = number(p, "d3_zero", 0f, 100f, sb);
+        d3Zero = percent / 100f;
+        d3Near = number(p, "d3_near", 0f, 20f, sb);
+        d3Far = number(p, "d3_far", 0f, 6f, sb);
+        d3Remap = flag(p, "d3_remap", sb);
+        screenMeters = number(p, "screen_m", 0.5f, 10f, sb);
         if (sb.length() > 1) {
             sb.setLength(sb.length() - 2);
         }
@@ -128,6 +165,58 @@ final class VrDebugTuning {
 
     boolean asd(boolean setting) {
         return asd < 0 ? setting : asd == 1;
+    }
+
+    boolean dither(boolean setting) {
+        return dither < 0 ? setting : dither == 1;
+    }
+
+    boolean lowPersistence(boolean setting) {
+        return lp < 0 ? setting : lp == 1;
+    }
+
+    boolean linearLight(boolean setting) {
+        return linear < 0 ? setting : linear == 1;
+    }
+
+    /** AI 3D's strength, 0 for off. */
+    float depth3d(float setting) {
+        return Float.isNaN(d3) ? setting : d3;
+    }
+
+    float depthZero(float fallback) {
+        return Float.isNaN(d3Zero) ? fallback : d3Zero;
+    }
+
+    float depthNear(float fallback) {
+        return Float.isNaN(d3Near) ? fallback : d3Near;
+    }
+
+    /** The farthest part's separation in degrees, or {@code fallback}. */
+    float depthFar(float fallback) {
+        return Float.isNaN(d3Far) ? fallback : d3Far;
+    }
+
+    boolean depthRemap(boolean fallback) {
+        return d3Remap < 0 ? fallback : d3Remap == 1;
+    }
+
+    float screenDistance(float fallback) {
+        return Float.isNaN(screenMeters) ? fallback : screenMeters;
+    }
+
+    boolean blackSurroundings(boolean setting) {
+        return surround < 0 ? setting : surround == 1;
+    }
+
+    /** Whether the eye shader is kept to the pixels that can show the screen (see {@link ScreenBounds}). */
+    boolean screenBounds() {
+        return bounds != 0;
+    }
+
+    /** The picture settings, with Shadow detail replaced when the property is set. */
+    PictureSettings picture(PictureSettings setting) {
+        return Float.isNaN(shadows) ? setting : setting.withShadows(shadows);
     }
 
     float sharpness(float setting) {

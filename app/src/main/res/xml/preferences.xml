@@ -65,6 +65,22 @@
             android:entryValues="@array/vr_3d_mode_values"
             android:defaultValue="@string/default_list_vr_3d_mode" />
         <CheckBoxPreference
+            android:key="checkbox_vr_ai_3d"
+            android:dependency="checkbox_vr_mode"
+            android:title="@string/title_checkbox_vr_ai_3d"
+            android:summary="@string/summary_checkbox_vr_ai_3d"
+            android:defaultValue="@bool/default_checkbox_vr_ai_3d" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_vr_ai_3d_depth"
+            android:dependency="checkbox_vr_ai_3d"
+            android:defaultValue="@integer/default_seekbar_vr_ai_3d_depth"
+            seekbar:min="10"
+            android:max="100"
+            seekbar:step="10"
+            android:summary="@string/summary_seekbar_vr_ai_3d_depth"
+            android:text="@string/suffix_seekbar_vr_ai_3d_depth"
+            android:title="@string/title_seekbar_vr_ai_3d_depth" />
+        <CheckBoxPreference
             android:key="checkbox_vr_ultimate_quality"
             android:dependency="checkbox_vr_mode"
             android:title="@string/title_checkbox_vr_ultimate_quality"
@@ -77,11 +93,35 @@
             android:summary="@string/summary_checkbox_vr_hq_scaling"
             android:defaultValue="@bool/default_checkbox_vr_hq_scaling" />
         <CheckBoxPreference
+            android:key="checkbox_vr_linear_light"
+            android:dependency="checkbox_vr_mode"
+            android:title="@string/title_checkbox_vr_linear_light"
+            android:summary="@string/summary_checkbox_vr_linear_light"
+            android:defaultValue="@bool/default_checkbox_vr_linear_light" />
+        <CheckBoxPreference
             android:key="checkbox_vr_anti_screen_door"
             android:dependency="checkbox_vr_mode"
             android:title="@string/title_checkbox_vr_anti_screen_door"
             android:summary="@string/summary_checkbox_vr_anti_screen_door"
             android:defaultValue="@bool/default_checkbox_vr_anti_screen_door" />
+        <CheckBoxPreference
+            android:key="checkbox_vr_smooth_gradients"
+            android:dependency="checkbox_vr_mode"
+            android:title="@string/title_checkbox_vr_smooth_gradients"
+            android:summary="@string/summary_checkbox_vr_smooth_gradients"
+            android:defaultValue="@bool/default_checkbox_vr_smooth_gradients" />
+        <CheckBoxPreference
+            android:key="checkbox_vr_black_surroundings"
+            android:dependency="checkbox_vr_mode"
+            android:title="@string/title_checkbox_vr_black_surroundings"
+            android:summary="@string/summary_checkbox_vr_black_surroundings"
+            android:defaultValue="@bool/default_checkbox_vr_black_surroundings" />
+        <CheckBoxPreference
+            android:key="checkbox_vr_low_persistence"
+            android:dependency="checkbox_vr_mode"
+            android:title="@string/title_checkbox_vr_low_persistence"
+            android:summary="@string/summary_checkbox_vr_low_persistence"
+            android:defaultValue="@bool/default_checkbox_vr_low_persistence" />
         <com.limelight.preferences.SeekBarPreference
             android:key="seekbar_vr_sharpness"
             android:dependency="checkbox_vr_mode"
@@ -200,6 +240,16 @@
             android:entries="@array/vr_contrast_names"
             android:entryValues="@array/vr_contrast_values"
             android:defaultValue="@string/default_list_vr_contrast" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_vr_shadows"
+            android:dependency="checkbox_vr_mode"
+            android:defaultValue="@integer/default_seekbar_vr_shadows"
+            seekbar:min="0"
+            android:max="100"
+            seekbar:step="5"
+            android:summary="@string/summary_seekbar_vr_shadows"
+            android:text="@string/suffix_seekbar_vr_shadows"
+            android:title="@string/title_seekbar_vr_shadows" />
         <CheckBoxPreference
             android:key="checkbox_vr_stats_panel"
             android:dependency="checkbox_vr_mode"

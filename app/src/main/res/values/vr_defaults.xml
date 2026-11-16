@@ -37,10 +37,22 @@
     <string name="default_list_vr_hdr_highlights" translatable="false">0</string>
     <bool name="default_checkbox_vr_anti_screen_door">false</bool>
     <bool name="default_checkbox_vr_hq_scaling">false</bool>
+    <!-- Off: built 15 Nov 2026 and not yet judged in the headset; it makes thin dark detail on a bright background lighter -->
+    <bool name="default_checkbox_vr_linear_light">false</bool>
+    <!-- Dithering: on, since it only changes shades that fall between two of the screen's steps -->
+    <bool name="default_checkbox_vr_smooth_gradients">true</bool>
+    <!-- Off: the dim gradient around the screen shows where the horizon is; built 16 Nov 2026, not yet judged in the headset -->
+    <bool name="default_checkbox_vr_black_surroundings">false</bool>
+    <!-- Off: it halves the brightness and needs a 120 Hz display; not yet judged in the headset -->
+    <bool name="default_checkbox_vr_low_persistence">false</bool>
     <!-- Percent; picked side by side in the headset, 12 Nov 2026 -->
     <integer name="default_seekbar_vr_softness">80</integer>
     <bool name="default_checkbox_vr_halve_frame">false</bool>
     <bool name="default_checkbox_vr_ultimate_quality">false</bool>
+    <!-- Off: it needs the PC host app's depth stream (protocol v3); built 16 Nov 2026, not yet judged in the headset -->
+    <bool name="default_checkbox_vr_ai_3d">false</bool>
+    <!-- Percent of VrShaders.DEPTH_MAX_SHIFT -->
+    <integer name="default_seekbar_vr_ai_3d_depth">50</integer>
     <!-- Or "sbs", "sbs_rl", "tb"; see StereoMode -->
     <string name="default_list_vr_3d_mode" translatable="false">off</string>
     <!-- Nits, ITU-R BT.2408 -->
@@ -51,4 +63,6 @@
     <integer name="default_seekbar_vr_color">100</integer>
     <!-- Gamma to imitate; the phone's own is 2.2 -->
     <string name="default_list_vr_contrast" translatable="false">2.2</string>
+    <!-- Percent of the strongest lift of the dark tones; 0 is the picture as sent -->
+    <integer name="default_seekbar_vr_shadows">0</integer>
 </resources>

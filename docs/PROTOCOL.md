@@ -1,7 +1,7 @@
 # Host ↔ client protocol (keep this file identical in both repos)
 
-The standard Sunshine / Moonlight (GameStream) protocol, unmodified, plus two read-only endpoints served by the
-VR Desktop Host app (v1, v2).
+The standard Sunshine / Moonlight (GameStream) protocol, unmodified, plus three read-only endpoints served by the
+VR Desktop Host app (v1, v2, v3).
 
 | Port   | Proto | Use                                   |
 |--------|-------|---------------------------------------|
@@ -12,7 +12,7 @@ VR Desktop Host app (v1, v2).
 | 47998  | UDP   | Video                                 |
 | 47999  | UDP   | Control                               |
 | 48000  | UDP   | Audio                                 |
-| 48100  | TCP   | VR Desktop Host: display mode (v1), stats (v2) |
+| 48100  | TCP   | VR Desktop Host: display mode (v1), stats (v2), depth (v3) |
 
 Video settings: HEVC (Main10 offered, so HDR works), no B-frames, 60 fps. With "Resolution: match the PC" on the
 phone, the stream follows the display mode below and the bitrate follows the resolution (1080p ≈ 50, 1440p ≈ 80,
@@ -88,7 +88,41 @@ While a client is streaming, the host also writes a per-frame PresentMon trace o
 `…-<exe>.gpu.csv` (the last 10 are kept). The trace has PresentMon 2.x's columns plus a last column `UnixMs`:
 the PC's wall clock when the frame was presented, on the same clock as the stats' `unixMs`.
 
+## v3: depth (AI 3D)
+
+For showing any picture in stereo 3D: the host estimates how far away each part of the screen picture is, and the
+phone shifts the picture sideways by that, in opposite directions for the two eyes. The video stream is unchanged.
+
+`GET http://<pc>:48100/vr/v3/depth` → `200`, `Content-Type: application/octet-stream`, no `Content-Length`. The
+connection stays open and the body is a stream of records until either side closes it (the host may send it with
+chunked transfer encoding). One record is a 24-byte header and its payload, all numbers little-endian:
+
+| Offset | Bytes | Field |
+|--------|-------|-------|
+| 0      | 4     | ASCII `VRD3` |
+| 4      | 2     | `width`, 16 to 512 |
+| 6      | 2     | `height`, 9 to 512 |
+| 8      | 4     | `seq`: starts at 1 for each connection and goes up by 1 with every record |
+| 12     | 8     | `unixMs`: the PC's wall clock when the screen picture this depth belongs to was captured |
+| 20     | 4     | `length` = `width` × `height` |
+| 24     | `length` | the depth map: one byte per pixel, rows from the top, each row from the left; 255 is nearest, 0 farthest |
+
+- The map covers the whole picture of the display Sunshine captures, with (about) its aspect ratio. Depth is
+  relative, not in meters. The host keeps its scale steady over time (it doesn't stretch every frame to 0–255 on
+  its own), so an object that doesn't move keeps about the same value from record to record.
+- The host works out depth only while a client is connected to this endpoint, so it costs the PC nothing
+  otherwise. It sends at most 30 records a second and at most 256 × 144 pixels (192 × 108 at 30 a second is about
+  0.6 MB/s).
+- `503` with a plain-text reason if the host can't estimate depth (no model, no GPU support). A host older than
+  v3 answers `404`.
+- The phone connects during a stream while its "AI 3D" setting is on and closes the connection when the stream
+  ends. It always uses the newest record (depth lags the video by a few frames; depth changes slowly). After an
+  error it tries again in 5 s; after a `404` it stops.
+- Same rules as v1 otherwise: HTTP/1.1, no authentication, LAN only, reachable over
+  `adb reverse tcp:48100 tcp:48100`. A query string is ignored.
+
 ## Change log
 - v0: stock Sunshine/Moonlight.
 - v1: `GET /vr/v1/mode` on TCP 48100, for "Resolution: match the PC".
 - v2: `GET /vr/v2/stats` on TCP 48100, for the performance log.
+- v3: `GET /vr/v3/depth` on TCP 48100, a stream of depth maps, for "AI 3D".

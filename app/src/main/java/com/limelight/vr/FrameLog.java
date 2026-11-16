@@ -595,6 +595,42 @@ public final class FrameLog {
         maybeSummarize(endNs);
     }
 
+    private final long[] gpuSumNs = new long[3];
+    private final int[] gpuCount = new int[3];
+
+    /**
+     * GL thread: the GPU's time on one measured refresh ({@link GpuStageTimer}): copying the decoded frame into the
+     * frame texture, rebuilding its mipmaps, and drawing the eyes. -1 for a stage that didn't run (a refresh
+     * without a new frame only draws the eyes).
+     */
+    public synchronized void gpuTimes(long prefilterNs, long mipmapsNs, long eyesNs) {
+        long[] ns = {prefilterNs, mipmapsNs, eyesNs};
+        for (int i = 0; i < ns.length; i++) {
+            if (ns[i] >= 0) {
+                gpuSumNs[i] += ns[i];
+                gpuCount[i]++;
+            }
+        }
+    }
+
+    /**
+     * The average GPU time per stage since the last call, in milliseconds, as {@code copy/mipmaps/eyes} with
+     * {@code -} for a stage that wasn't measured, or null if nothing was measured.
+     */
+    public synchronized String takeGpuTimes() {
+        if (gpuCount[0] + gpuCount[1] + gpuCount[2] == 0) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < gpuCount.length; i++) {
+            sb.append(i > 0 ? "/" : "");
+            sb.append(gpuCount[i] > 0 ? String.format(java.util.Locale.US, "%.2f", gpuSumNs[i] / 1e6 / gpuCount[i]) : "-");
+            gpuSumNs[i] = 0;
+            gpuCount[i] = 0;
+        }
+        return sb.toString();
+    }
+
     /** The smooth-video buffer right now, in nanoseconds. */
     public synchronized long bufferNanos() {
         return bufferNs;

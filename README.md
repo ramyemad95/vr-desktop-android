@@ -28,7 +28,14 @@ adds:
   fullscreen game at 1080p streams at 1080p and the desktop at 4K, with the bitrate set to match. See
   [docs/PROTOCOL.md](docs/PROTOCOL.md) (v1).
 - **Picture settings**: screen brightness held while streaming (the headset covers the light sensor), HDR white
-  level and highlight compression, Color and Contrast, to tune the picture toward a TV's.
+  level and highlight compression, Color, Contrast and Shadow detail, to tune the picture toward a TV's.
+- **OLED screen**: Smooth gradients (dithering, so dark skies and shadows don't band), Black surroundings (nothing
+  lit around the virtual screen, so no stray light lies over a dark picture; off by default) and Low persistence
+  (the picture is lit every other refresh at 120 Hz, for less motion blur; off by default).
+- **3D**: 3D Mode shows side-by-side and top-and-bottom 3D films and games, one picture per eye. AI 3D (off by
+  default) gives any picture depth from depth maps the PC's VR Desktop Host app estimates
+  ([docs/PROTOCOL.md](docs/PROTOCOL.md) v3, [docs/VR-RENDERER.md](docs/VR-RENDERER.md)); it is a guess, and in
+  games it trails the picture. Linear-light scaling (off by default) shrinks the 4K picture by averaging light.
 - **Color space (HDR)**: "Native" shows HDR colors in the phone screen's full color range, like a TV's Native color
   space; "Auto" converts them to sRGB.
 - **FC 27 mode** (off by default): a fixed 1080p HDR stream from the start, for EA SPORTS FC 27, with no reconnects when the game

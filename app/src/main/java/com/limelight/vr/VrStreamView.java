@@ -44,6 +44,7 @@ public class VrStreamView extends GLSurfaceView {
     private Listener listener;
     private boolean headTracking = true;
     private int refreshRateHz = RefreshRate.HIGHEST;
+    private boolean lowPersistence;
 
     // Main thread state
     private boolean glSurfaceAlive;
@@ -76,7 +77,9 @@ public class VrStreamView extends GLSurfaceView {
      * Must be called once, before the view is attached to a window.
      *
      * @param headTracking  false keeps the virtual screen fixed straight ahead, whatever the head does
-     * @param refreshRateHz the display refresh rate to ask for, or {@link RefreshRate#HIGHEST}
+     * @param refreshRateHz the display refresh rate to ask for, or {@link RefreshRate#HIGHEST}. With
+     *                      {@link VrConfig#lowPersistence} the view asks for a rate fast enough for it instead
+     *                      (see {@link LowPersistence#refreshRateFor}); the setting itself isn't changed
      * @param statsPanel    show network and latency stats on a panel below the virtual screen
      * @param hdrScreen     draw to the phone's HDR screen (a 10-bit BT.2020 PQ surface) instead of an SDR one
      */
@@ -84,7 +87,8 @@ public class VrStreamView extends GLSurfaceView {
                           boolean hdrScreen, Listener listener) {
         this.listener = listener;
         this.headTracking = headTracking;
-        this.refreshRateHz = refreshRateHz;
+        this.lowPersistence = config.lowPersistence;
+        this.refreshRateHz = lowPersistence ? LowPersistence.refreshRateFor(refreshRateHz) : refreshRateHz;
         if (hdrScreen) {
             useHdrScreen();
         }
@@ -214,6 +218,11 @@ public class VrStreamView extends GLSurfaceView {
         renderer.setFramePacer(pacer);
     }
 
+    /** AI 3D: where the PC's depth maps arrive, or null for none. */
+    public void setDepthClient(DepthClient client) {
+        renderer.setDepthClient(client);
+    }
+
     /** Frame timing log: tells it what each refresh shows (see {@link FrameLog}); call after configure(). */
     public void setFrameLog(FrameLog log) {
         renderer.setFrameLog(log);
@@ -303,7 +312,13 @@ public class VrStreamView extends GLSurfaceView {
             Toast.makeText(getContext(), getContext().getString(R.string.vr_refresh_rate_capped, refreshRateHz,
                     Math.round(best)), Toast.LENGTH_LONG).show();
         }
-        LimeLog.info("VR: requesting " + best + " Hz" +
+        else if (lowPersistence && !LowPersistence.isFastEnough(best)) {
+            LimeLog.warning("VR: low persistence needs " + LowPersistence.MIN_HZ + " Hz or more, the system allows up to " +
+                    best + " Hz (on Samsung, set Motion smoothness to Adaptive)");
+            Toast.makeText(getContext(), getContext().getString(R.string.vr_low_persistence_needs_fast,
+                    Math.round(best)), Toast.LENGTH_LONG).show();
+        }
+        LimeLog.info("VR: requesting " + best + " Hz" + (lowPersistence ? " for low persistence" : "") +
                 (refreshRateHz == RefreshRate.HIGHEST ? " (highest available)" : " (setting: " + refreshRateHz + " Hz)"));
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

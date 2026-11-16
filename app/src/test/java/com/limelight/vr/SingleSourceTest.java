@@ -54,6 +54,7 @@ public class SingleSourceTest {
         assertEquals(PictureSettings.STANDARD_KNEE, Float.parseFloat(vrDefault("default_list_vr_hdr_compression")), 0f);
         assertEquals(PictureSettings.PHONE_GAMMA, Float.parseFloat(vrDefault("default_list_vr_contrast")), 0f);
         assertEquals(100f * PictureSettings.STANDARD.saturation, Float.parseFloat(vrDefault("default_seekbar_vr_color")), 0f);
+        assertEquals(100f * PictureSettings.STANDARD.shadows, Float.parseFloat(vrDefault("default_seekbar_vr_shadows")), 0f);
     }
 
     @Test
@@ -148,5 +149,7 @@ public class SingleSourceTest {
         assertNotNull(protocol);
         assertTrue(protocol.contains(":" + PcDisplayMode.PORT + PcDisplayMode.PATH));
         assertTrue(protocol.contains(":" + PcDisplayMode.PORT + PcDisplayMode.STATS_PATH));
+        assertTrue(protocol.contains(":" + PcDisplayMode.PORT + DepthStream.PATH));
+        assertTrue(protocol.contains("ASCII `" + new String(DepthStream.MAGIC, StandardCharsets.US_ASCII) + "`"));
     }
 }

@@ -51,6 +51,14 @@ def pct(values, p):
 claims, renders = [], []
 
 
+def number(text):
+    """A float, or None for anything else (a stage that wasn't measured is written as '-')."""
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
 def dist(values, scale=1.0):
     if not values:
         return '-'
@@ -369,6 +377,34 @@ def main():
         cpus = [d['cpuMHz'] for _, d in phone if 'cpuMHz' in d]
         if cpus:
             print('  CPU MHz (cores 0/4/7) first %s, last %s' % (cpus[0], cpus[-1]))
+        # The GPU: its clock (heat lowers the highest one it may use), how busy it is, and on which stage
+        gpu_mhz = [number(d['gpuMHz']) for _, d in phone if 'gpuMHz' in d]
+        gpu_busy = [number(d['gpuBusy'].rstrip('%')) for _, d in phone if 'gpuBusy' in d]
+        gpu_mhz = [x for x in gpu_mhz if x is not None]
+        gpu_busy = [x for x in gpu_busy if x is not None]
+        if gpu_busy:
+            print('  %-40s %s' % ('GPU busy, %', dist(gpu_busy)))
+            full = sum(1 for x in gpu_busy if x >= 97)
+            if full:
+                print('  GPU at its limit (97%% busy or more) in %d of %d seconds' % (full, len(gpu_busy)))
+        if gpu_mhz:
+            clocks = {}
+            for x in gpu_mhz:
+                clocks[int(x)] = clocks.get(int(x), 0) + 1
+            print('  GPU clock, MHz: ' + ', '.join('%d (%d%% of the time)' % (k, round(100.0 * v / len(gpu_mhz)))
+                                                 for k, v in sorted(clocks.items())))
+        stages = [[], [], []]
+        for _, d in phone:
+            parts = d.get('gpuMs', '').split('/')
+            if len(parts) == 3:
+                for i, part in enumerate(parts):
+                    v = number(part)
+                    if v is not None:
+                        stages[i].append(v)
+        names = ('GPU time: copying a video frame, ms', 'GPU time: its mipmaps, ms', 'GPU time: drawing the eyes, ms')
+        for name, values in zip(names, stages):
+            if values:
+                print('  %-40s %s' % (name, dist(values)))
         wifi = [d['wifi'] for _, d in phone if 'wifi' in d]
         if wifi:
             print('  Wi-Fi first %s, last %s' % (wifi[0], wifi[-1]))

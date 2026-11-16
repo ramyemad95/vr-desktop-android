@@ -124,6 +124,33 @@ public class HdrScreenMathTest {
     }
 
     @Test
+    public void shadowDetailLiftsAnHdrPixelLikeAnSdrPixelOfTheSameBrightness() {
+        PictureSettings p = PictureSettings.STANDARD.withShadows(0.8f);
+        float white = p.hdrWhiteNits;
+        for (float v : new float[] {0.02f, 0.1f, 0.25f, 0.4f, 0.5f, 0.9f}) {
+            float pq = HdrToneMap.nitsToPq(white * (float) Math.pow(v, PictureSettings.PHONE_GAMMA));
+            float lifted = p.adjust(v, v, v)[0];
+            float expected = nits(HdrToneMap.sdrToPq(lifted, lifted, lifted, white)[0]);
+            assertEquals("gray " + v, expected, nits(HdrToneMap.hdrForPq(pq, pq, pq, false, p)[0]), 0.005f * expected + 0.01f);
+        }
+        // Only the dark tones: a dark gray is brighter, black and everything from the pivot up are as sent
+        float dark = HdrToneMap.nitsToPq(2f), bright = HdrToneMap.nitsToPq(150f), highlight = HdrToneMap.nitsToPq(900f);
+        assertTrue(nits(HdrToneMap.hdrForPq(dark, dark, dark, false, p)[0]) > 4f);
+        assertEquals(150f, nits(HdrToneMap.hdrForPq(bright, bright, bright, false, p)[0]), 0.1f);
+        assertEquals(900f, nits(HdrToneMap.hdrForPq(highlight, highlight, highlight, false, p)[0]), 1f);
+        assertEquals(0f, HdrToneMap.hdrForPq(0f, 0f, 0f, false, p)[0], 1e-6f);
+        // A dark color keeps its channels' proportions in linear light
+        float[] c = HdrToneMap.hdrForPq(HdrToneMap.nitsToPq(1f), HdrToneMap.nitsToPq(2f), HdrToneMap.nitsToPq(6f), false, p);
+        assertTrue(nits(c[2]) > 9f);
+        assertEquals(1f / 6f, nits(c[0]) / nits(c[2]), 2e-3f);
+        assertEquals(2f / 6f, nits(c[1]) / nits(c[2]), 2e-3f);
+        String shader = HdrToneMap.pqShaderFunctions(p);
+        assertTrue(shader.contains("dark * dark"));
+        assertFalse(shader.contains("return pq;"));
+        assertFalse(shader.matches("(?s).*\\d[eE]-?\\d.*"));
+    }
+
+    @Test
     public void metadataReportsTheHighlightLimit() {
         java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(26).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         for (int v : new int[] {35400, 14600, 8500, 39850, 6550, 2300, 15635, 16450, 700, 0, 0, 0, 0}) {

@@ -89,6 +89,12 @@ public class PreferenceConfiguration {
     private static final String VR_HDR_HIGHLIGHTS_PREF_STRING = "list_vr_hdr_highlights";
     private static final String VR_ANTI_SCREEN_DOOR_PREF_STRING = "checkbox_vr_anti_screen_door";
     private static final String VR_HQ_SCALING_PREF_STRING = "checkbox_vr_hq_scaling";
+    private static final String VR_SMOOTH_GRADIENTS_PREF_STRING = "checkbox_vr_smooth_gradients";
+    private static final String VR_LOW_PERSISTENCE_PREF_STRING = "checkbox_vr_low_persistence";
+    private static final String VR_LINEAR_LIGHT_PREF_STRING = "checkbox_vr_linear_light";
+    private static final String VR_BLACK_SURROUNDINGS_PREF_STRING = "checkbox_vr_black_surroundings";
+    private static final String VR_AI_3D_PREF_STRING = "checkbox_vr_ai_3d";
+    private static final String VR_AI_3D_DEPTH_PREF_STRING = "seekbar_vr_ai_3d_depth";
     private static final String VR_SOFTNESS_PREF_STRING = "seekbar_vr_softness";
     private static final String VR_HALVE_FRAME_PREF_STRING = "checkbox_vr_halve_frame";
     private static final String VR_ULTIMATE_QUALITY_PREF_STRING = "checkbox_vr_ultimate_quality";
@@ -97,6 +103,7 @@ public class PreferenceConfiguration {
     private static final String VR_HDR_COMPRESSION_PREF_STRING = "list_vr_hdr_compression";
     private static final String VR_COLOR_PREF_STRING = "seekbar_vr_color";
     private static final String VR_CONTRAST_PREF_STRING = "list_vr_contrast";
+    private static final String VR_SHADOWS_PREF_STRING = "seekbar_vr_shadows";
     private static final String FULL_RANGE_PREF_STRING = "checkbox_full_range";
     private static final String GAMEPAD_TOUCHPAD_AS_MOUSE_PREF_STRING = "checkbox_gamepad_touchpad_as_mouse";
     private static final String GAMEPAD_MOTION_SENSORS_PREF_STRING = "checkbox_gamepad_motion_sensors";
@@ -191,11 +198,18 @@ public class PreferenceConfiguration {
     public boolean vrUltimateQuality; // Picture quality before speed and battery; forces the settings below
     public boolean vrHalveFrame; // Halve a stream much larger than an eye's screen before drawing it
     public boolean vrHqScaling; // Four samples per pixel and built-in sharpening when scaling the picture
+    public boolean vrSmoothGradients; // Dither shades between the screen's steps instead of rounding them
+    public boolean vrLowPersistence; // Light the picture every other refresh on a 120 Hz screen, black in between
+    public boolean vrLinearLight; // Shrink the picture by averaging its pixels' light instead of their coded values
+    public boolean vrBlackSurroundings; // Nothing lit around the virtual screen
+    public boolean vrAi3d; // Depth for any picture, from the PC host app's depth maps
+    public int vrAi3dDepthPercent; // How strong that depth is
     public StereoMode vrStereoMode; // 3D Mode: how a 3D frame is split between the eyes
     public float vrHdrWhiteNits; // HDR brightness that becomes the phone's white
     public float vrHdrKnee; // Where highlight compression starts, relative to white
     public int vrColorPercent; // Saturation; 100 is accurate
     public float vrContrastGamma; // Display gamma to imitate; 2.2 is the phone's own
+    public int vrShadowsPercent; // Shadow detail: how much the dark tones are lifted; 0 is the picture as sent
     public boolean enablePerfOverlay;
     public boolean enableLatencyToast;
     public boolean bindAllUsb;
@@ -689,6 +703,12 @@ public class PreferenceConfiguration {
         config.vrHdrPeakNits = parseFloatPref(prefs, VR_HDR_HIGHLIGHTS_PREF_STRING, res.getString(R.string.default_list_vr_hdr_highlights));
         config.vrAntiScreenDoor = prefs.getBoolean(VR_ANTI_SCREEN_DOOR_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_anti_screen_door));
         config.vrHqScaling = prefs.getBoolean(VR_HQ_SCALING_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_hq_scaling));
+        config.vrSmoothGradients = prefs.getBoolean(VR_SMOOTH_GRADIENTS_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_smooth_gradients));
+        config.vrLowPersistence = prefs.getBoolean(VR_LOW_PERSISTENCE_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_low_persistence));
+        config.vrLinearLight = prefs.getBoolean(VR_LINEAR_LIGHT_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_linear_light));
+        config.vrBlackSurroundings = prefs.getBoolean(VR_BLACK_SURROUNDINGS_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_black_surroundings));
+        config.vrAi3d = prefs.getBoolean(VR_AI_3D_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_ai_3d));
+        config.vrAi3dDepthPercent = prefs.getInt(VR_AI_3D_DEPTH_PREF_STRING, res.getInteger(R.integer.default_seekbar_vr_ai_3d_depth));
         config.vrSoftness = prefs.getInt(VR_SOFTNESS_PREF_STRING, res.getInteger(R.integer.default_seekbar_vr_softness));
         config.vrHalveFrame = prefs.getBoolean(VR_HALVE_FRAME_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_halve_frame));
         config.vrUltimateQuality = prefs.getBoolean(VR_ULTIMATE_QUALITY_PREF_STRING, res.getBoolean(R.bool.default_checkbox_vr_ultimate_quality));
@@ -704,6 +724,7 @@ public class PreferenceConfiguration {
         config.vrHdrKnee = parseFloatPref(prefs, VR_HDR_COMPRESSION_PREF_STRING, res.getString(R.string.default_list_vr_hdr_compression));
         config.vrColorPercent = prefs.getInt(VR_COLOR_PREF_STRING, res.getInteger(R.integer.default_seekbar_vr_color));
         config.vrContrastGamma = parseFloatPref(prefs, VR_CONTRAST_PREF_STRING, res.getString(R.string.default_list_vr_contrast));
+        config.vrShadowsPercent = prefs.getInt(VR_SHADOWS_PREF_STRING, res.getInteger(R.integer.default_seekbar_vr_shadows));
         int smoothVideo = (int) parseFloatPref(prefs, VR_SMOOTH_VIDEO_PREF_STRING, res.getString(R.string.default_list_vr_smooth_video));
         config.vrSmoothVideoFrames = smoothVideo == FramePacer.AUTO ? FramePacer.AUTO :
                 Math.max(0, Math.min(FramePacer.MAX_BUFFER_FRAMES, smoothVideo));

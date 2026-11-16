@@ -99,6 +99,15 @@ The Windows PC runs Sunshine, set up by the VR Desktop Host app from
     so the picture is shrunk to fit. On, each screen pixel reads the picture four times instead of once: less
     shimmer and false detail on grass, nets, the crowd and text. It adds no sharpening of its own; Sharpness works
     as usual. It costs more graphics work, so watch the heat.
+  - **AI 3D (any picture in 3D):** off by default. The VR Desktop Host app on the PC estimates how far away each
+    part of the picture is, and each eye sees the picture shifted a little by that, so any game, film or desktop
+    gets depth. The depth is a guess: expect halos around people and objects, and text or scoreboards at the wrong
+    depth. **AI 3D depth** sets how strong it is. It needs a host app with the depth stream (protocol v3) and uses
+    some of the PC's graphics card while it is on; it is off with 3D Mode.
+  - **Linear-light scaling:** off by default. Shrinking the picture averages neighboring pixels. Averaging their
+    stored values, as usual, makes thin bright detail too dark: small white text, pitch lines, nets, lights in the
+    crowd. On, their light is averaged instead, so that detail keeps its brightness. Thin dark detail on a bright
+    background (black text on a white page) gets lighter. It isn't used on the phone's HDR screen.
   - **Anti screen-door:** off by default. The S22 Ultra's screen has half as many red and blue subpixels as green
     ones, so sharp color detail sparkles and shows a colored mesh through the lenses, which makes the pixel grid
     stand out. On, color detail is softened to what the red and blue subpixels can show while brightness (and so
@@ -106,6 +115,18 @@ The Windows PC runs Sunshine, set up by the VR Desktop Host app from
     physical: a **matte (anti-glare) screen protector** works as a diffuser and hides them best (the Samsung Odyssey+
     headset used a diffusing layer for the same reason); turning the focus dial a hair past sharp also blurs the grid
     before the picture, since the grid is finer than any detail in it. Win back detail with Sharpness.
+  - **Smooth gradients:** on by default. Dark skies, shadows and fog can show as flat bands with visible edges,
+    most of all near black on an OLED screen. This adds a grain finer than one shade step that the eye blends into
+    the shades in between; black stays fully black. Bands that are already in the stream from the PC stay.
+  - **Black surroundings:** off by default. Around the virtual screen the view shows a dim grey gradient, lighter
+    above the horizon, which tells you where you are looking. Those pixels are lit, and in dark scenes their light
+    scatters in the lenses and lies over the picture's blacks. On, everything around the screen is black, with the
+    pixels off, and the centering line between the eyes is left out too.
+  - **Low persistence (less motion blur):** off by default. Lights the picture on every other screen refresh and
+    keeps the screen black in between, as OLED VR headsets do, so the picture smears less when you turn your head
+    or follow the ball. The picture is half as bright (raise Screen brightness in VR), and some people see it
+    flicker. It needs 120 Hz: while it is on the view runs at the highest refresh rate, whatever Refresh rate
+    says, and Motion smoothness has to be Adaptive. At 60 Hz it does nothing and the app says so.
   - **Sharpness:** 30% by default. 30–50% makes text crisper through the lenses; too much adds halos.
   - **Picture softness:** 80% by default. How smoothly the stream is shrunk onto the virtual screen: higher is
     smoother, with a less visible pixel grid and less sparkle on fine detail; lower is crisper for small text (0% is
@@ -143,6 +164,10 @@ The Windows PC runs Sunshine, set up by the VR Desktop Host app from
       brightest highlights.
     - **Color:** saturation, like a TV's Color control (100% is accurate).
     - **Contrast:** gamma 2.2 is accurate for the phone; 2.4 gives deeper mid-tones, like a TV in a dark room.
+    - **Shadow detail:** 0% by default (the picture as sent). Higher brightens only the dark parts, so what is in
+      the shadows is easier to see, like a TV's Shadow Detail control; black stays black, and mid-tones and bright
+      parts don't change. About 25% undoes what Contrast at gamma 2.4 does to the darkest tones. Too much makes
+      dark scenes look flat and shows the video's compression there.
   - **Stats panel:** off by default. Shows a panel below the virtual screen (look down): `NET OK/UNSTABLE/POOR`
     in green/yellow/red with the round-trip time, the frames arriving from the PC against the target
     (`in 33/60 fps` means the PC or the game only delivers 33), and the PC's encode, phone's decode and VR redraw

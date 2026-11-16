@@ -77,7 +77,16 @@ Code: [`app/src/main/java/com/limelight/vr/`](../app/src/main/java/com/limelight
    **Picture settings** (`PictureSettings`): the HDR white level (the nits that become the phone's white, 203 by
    default) and where the roll-off starts (60/75/90% of white) feed the tone mapper; Color (saturation around each
    pixel's luma) and Contrast (an exponent that imitates gamma 2.3 or 2.4 on the phone's 2.2) apply to every
-   stream, HDR or not. All of it is baked into the prefilter shader as constants, so it runs once per video frame.
+   stream, HDR or not. **Shadow detail** comes last: a pixel darker than half of white (gamma-coded; about
+   mid-gray) is multiplied by `1 + lift * (1 - brightness / 0.5)^2`, the same for its three channels, so it keeps
+   its color; `lift` is 1.5 at 100%, which makes the darkest tones rise 2.5 times as steeply. Black stays black
+   and the curve meets the untouched one at the pivot without a bend. A pixel's brightness there is halfway
+   between its luma and its brightest channel: by luma alone a strong blue would count as a shadow and clip, by
+   the brightest channel alone the dark blue of a night scene would hardly be lifted. On its own it costs no
+   `pow`. On the HDR screen, HDR frames get the same gain in linear light, with the HDR white level as white.
+   The stream is 8 bits in limited range, so the darkest tones have few steps and the encoder spends the fewest
+   bits there: a strong lift shows both. All of it is baked into the prefilter shader as constants, so it runs
+   once per video frame.
    Screen brightness in VR sets the window's brightness while streaming: in a headset the light sensor is covered and
    automatic brightness dimmed an S22 Ultra to 28%.
    Moonlight restarts the decoder each time the PC switches HDR on or off ("Trying to restart decoder after
@@ -114,6 +123,116 @@ Code: [`app/src/main/java/com/limelight/vr/`](../app/src/main/java/com/limelight
    texels each pixel covers; each eye gets half the stream's pixels along the split (a 4K stream gives each eye
    1920×2160 in SBS). The prefilter and the frame texture don't change, and with 3D Mode off the shader has no 3D
    code (`STEREO_3D` isn't defined). The stats panel's video line shows `3D SBS`, `3D SBS R/L` or `3D TB`.
+10. **Smooth gradients** (VR Settings, on by default; `checkbox_vr_smooth_gradients`): dithering. The frame texture
+   and the window are 8 bits per channel (10 on the HDR screen), and several steps make shades between two of
+   those steps: the decoder's YUV conversion, HDR tone mapping (10 bits in, 8 out), Color and Contrast, the
+   scaling's blend of neighbouring pixels, the lens fade and the dim surroundings (0.015 to 0.05, about nine
+   steps across the whole view). Rounded, they show as flat bands with visible edges, which an OLED panel shows
+   most near black. With it on, both passes add noise of at most half a step before the color is written
+   (`VrShaders.DITHER_NOISE_FUNCTION`: interleaved gradient noise on `gl_FragCoord`, moved every refresh by
+   `uDither`, 64 positions), so a band edge becomes a grain that averages to the shade in between. Because the
+   noise is under half a step, a color exactly on a step stays there: black stays 0, with the pixel off. It
+   can't undo banding that is already in an 8-bit stream from the PC. Not yet judged in the headset; compare with
+   `debug.vrdesktop.dither`.
+11. **Low persistence** (VR Settings, off by default; `checkbox_vr_low_persistence`, `LowPersistence`): the eyes are
+   drawn on every other display refresh and the other refreshes are left black (only the clear), as OLED VR
+   headsets do. A picture held for a whole refresh smears across the retina while the head or the eyes move;
+   lit for half the time, it smears half as far. It runs only while the measured refresh is 100 Hz or more
+   (it turns off again below 90 Hz): at 120 Hz the picture flashes 60 times a second, at 60 Hz it would flash 30
+   times, which flickers. So with the setting on the view asks for the highest refresh rate (or the Refresh rate
+   setting if that is 100 Hz or more), without changing the setting, and says so if the system caps it. Costs:
+   half the brightness; the head pose is drawn 60 times a second instead of 120; a missed refresh shows as a
+   flash or a blink, because the system repeats the last buffer; some people see 60 Hz flicker, most in bright
+   scenes. A black refresh skips the eye pass, so the GPU does about half the work of 120 Hz without it. Video
+   frames are still latched and prefiltered at every refresh; one latched at a black refresh is seen a refresh
+   later. If, over 240 refreshes, at least 30 new frames arrived at black refreshes and more than three times as
+   many as at lit ones, the pattern shifts by one refresh (two black in a row, once) so the lit refreshes are
+   the ones frames arrive at. The log and the frame timing log say when it starts, stops and shifts. Not yet
+   judged in the headset; switch it live with `debug.vrdesktop.lp`.
+
+12. **Where the eye pass runs** (`ScreenBounds`): the eye shader reads the frame up to five times per pixel
+   (High-quality scaling's four samples and Anti screen-door's one), for every pixel it draws, because texture
+   reads have to stay in uniform control flow. But the screen doesn't fill the view: a 90° screen in a viewer
+   without lens correction (39 mm, lenses 67 mm apart) gives a rectangle of 1,423 × 876 of each eye's
+   1,544 × 1,440 pixels on the S22 Ultra, 56%.
+   So each refresh the renderer works out, per eye, the rectangle of pixels that can show the screen (and the
+   stats panel below it): points along the screen's edges go into the eye's frame, back through the lens model
+   and onto the phone, plus 4 pixels of margin. The eye shader is drawn with that rectangle as its scissor, and
+   the up to four strips around it are drawn by a second program (`VrShaders.surroundingsFragmentShader`) that is
+   the eye shader without the frame, the screen and the panel: the same pieces of source, so a pixel outside the
+   screen gets the same color from either, without a texture read. When part of the screen is beside or behind
+   the view (the head turned far away) the rectangle can't be worked out and the eye shader draws every pixel, as
+   it does in the debug split view. The log and the frame timing log say which, with the share of pixels.
+   Measured on 15 Nov 2026 (S22 Ultra, 4K stream, 90° screen, GPU timer queries, `debug.vrdesktop.bounds` 0
+   against unset): drawing the eyes took 9.8–10.2 ms of GPU time with it and 10.4 ms without at 285 MHz, so
+   2–6% less, not the 44% of pixels it skips: a read outside the screen lands on the same edge texels every time
+   and was nearly free already. In screenshots the surroundings are identical bit for bit. What the eye pass
+   pays for is reading the frame's 4K level inside the screen: at 220 MHz (the clock heat limits the GPU to)
+   the eyes take 12.1 ms with High-quality scaling and Anti screen-door, 10.7 ms without Anti screen-door,
+   4.6 ms without High-quality scaling, 3.8 ms without both, and 3.5 ms with both on a halved frame; copying
+   a 4K frame takes 2.8 ms in SDR and 8.7 ms in HDR (the tone mapping of every pixel). On that 4K desktop the
+   picture without High-quality scaling measured sharper (Laplacian variance 1191 against 1060): its four
+   samples are meant for a stream with little more than one pixel per screen pixel, and 4K has 2.5.
+
+13. **Linear-light scaling** (VR Settings, off by default; `checkbox_vr_linear_light`): shrinking the picture
+   averages several of its pixels into one of the screen's, and a pixel's coded value isn't proportional to its
+   light (a value of one half is about a fifth of white's light). Averaging the values, which the usual frame
+   texture does, makes thin bright detail too dark: one white pixel among two black ones comes out at 9% of
+   white's light instead of 33%. With the setting the frame texture is an sRGB texture (`GL_SRGB8_ALPHA8`): the
+   GPU turns each texel into light before it filters, so the mipmaps, the trilinear and anisotropic filtering
+   and High-quality scaling's four samples all average light, and the eye shader takes each sample back to the
+   screen's coding (`VrShaders.FRAME_TO_SCREEN_FUNCTION`). That is the exact inverse of the GPU's conversion,
+   so a pixel that wasn't averaged with anything is unchanged, and sharpening and Anti screen-door work on
+   coded values as they do without the setting. The prefilter's shader is the same: its draw runs with
+   `GL_FRAMEBUFFER_SRGB_EXT` disabled (EXT_sRGB_write_control), which stores its colors as they are. So the
+   setting needs GLES 3 and that extension (`VrRenderer.linearLightFrame`; the log says when they are missing),
+   and it isn't used on the HDR screen, whose frame texture holds PQ. The other side of the same arithmetic:
+   thin dark detail on a bright background (black text on a white page) gets lighter. Switch it live with
+   `debug.vrdesktop.linear`.
+   First run on the phone, 15 Nov 2026 (S22 Ultra, 4K SDR video on an 80° screen, softness 0, Anti screen-door
+   on, GPU held at 220 MHz by heat): the shader built and the frame texture switched live. In screenshots a line
+   of small grey text on black showed 35% more light with it on (two off/on pairs; the off shots agreed within
+   1%) and the surroundings were identical. Over three 15-second blocks each way, drawing the eyes took 2.93 ms
+   of GPU time with it and 2.29 ms without, copying a frame 2.6 ms either way, and the GPU was 2.5 to 4 points
+   busier. Not yet checked, because the picture was a playing video: that flat areas come out the same bit for
+   bit, and that the light a region shows doesn't depend on the mip level it is read at (which would show that
+   the driver builds the mipmaps from light). Not yet judged in the headset.
+
+14. **Black surroundings** (VR Settings, off by default; `checkbox_vr_black_surroundings`): around the virtual
+   screen the eye shaders draw a dim gradient, lighter above the horizon, which shows where the head points. On
+   an OLED screen that is lit pixels on most of the panel, and in a dark scene their light, scattered in the
+   viewer's lenses, lies over the picture's blacks. With the setting both shaders give those pixels black
+   (`BLACK_SURROUNDINGS` in `VrShaders.SURROUNDINGS_COLOR`, exactly 0 on the SDR and the HDR screen, so the
+   pixels are off), the strips around the screen aren't drawn at all (the clear at the start of the draw
+   already left them black), and the centering line between the eyes is left out. The anti-aliased screen
+   edges then blend into black. Built on 16 Nov 2026; not yet judged in the headset. Switch it live with
+   `debug.vrdesktop.surround`.
+
+## AI 3D: any picture in stereo (`DepthClient`, `DepthStream`; 16 Nov 2026)
+VR Settings → AI 3D (`checkbox_vr_ai_3d`, off by default) with AI 3D depth (`seekbar_vr_ai_3d_depth`, 50%). The
+VR Desktop Host app estimates how far away each part of the screen picture is and streams small depth maps
+(docs/PROTOCOL.md, v3; the PC works out depth only while the phone is connected). The video stream is unchanged, so
+each eye still reads the full 4K frame. `DepthClient` holds the newest map; the renderer uploads it to a luminance
+texture on unit 2, and the eye shader (`DEPTH_3D`) moves the coordinate it reads the frame at sideways by
+`uDepthShift × (depth − DEPTH_ZERO)`, with opposite signs for the two eyes (`VrShaders.depthShift`). `DEPTH_ZERO`
+is 0.8: nearly all of the picture lies behind the screen's plane, as through a window, and only the nearest fifth
+comes out of it. At 100% the farthest part is `DEPTH_MAX_FAR_DEGREES` (1.5°) apart between the eyes, whatever the
+screen's size: the screen is 2 m away, where the eyes turn in about 2°, and more than that would split the
+picture. Parts in front of the plane are shifted `DEPTH_NEAR_GAIN` (4) times as far per unit of depth, so the
+nearest part comes out by 1.2° at 100%: behind the screen the eyes' limit caps the depth, in front of it there
+is room. (The first build had the zero plane half-way and reached 2.8° at 100% on an 80° screen; the user saw
+the depth as inside out. The second had no near gain, and the user could hardly tell 3D on from off.) It is a backward shift: each pixel takes the depth at its own place, looks it up a second
+time where that points, and uses the nearer of the two, so next to a near object's edge the object is drawn over
+the background instead of the background being stretched into a halo; what the object uncovers is still stretched. Before that, each map's depth levels are spread apart (`DepthBlend.remap`, on by default): half a straight
+stretch between the 2nd and 98th percentile, half by rank, so a scene squeezed into a few levels next to one very
+near part gets layers; the mapping is smoothed over maps so it doesn't pump. The far depth follows the virtual
+screen's distance (`DEPTH_FAR_SHARE` of the angle the eyes turn in for it). The renderer glides from each map to the next (`DepthBlend`) over the time the maps arrive apart, at
+most 120 ms, because a jump in depth shows as the picture twitching sideways; the PC sends few maps a second
+while a game keeps its graphics card busy (4 a second measured in Forza on 16 Nov 2026, 234 ms per map against
+10 ms on an idle desktop). Depth and picture aren't lined up in time, and a map older than 2 s is no longer
+applied (the picture goes flat). It is off with 3D Mode, whose frames hold a picture per eye. Built on
+16 Nov 2026 before the host side existed: tested only with unit tests (the stream's parser, the shader's text); not
+yet run against a host, and not judged in the headset. Live strength: `debug.vrdesktop.d3`.
 
 ## Lens model (`LensDistortion`, `ViewerProfile`)
 This is Cardboard's viewer-profile model: `eye = screen · (1 + k1·r² + k2·r⁴)`, where both values are tangents
@@ -262,7 +381,19 @@ stream keeps running: no reinstall, no reconnect. An unset or empty property lea
 | `hq_spread` | 0–4 | Multiplier on the four samples' offsets (unset: `HQ_SPREAD`, 1) |
 | `aniso` | 1–16 | Maximum anisotropy (unset: `MAX_ANISOTROPY`, 4), capped at the GPU's |
 | `freeze_pose` | 1 | Ignore head tracking and look straight at the screen's centre, so screenshots repeat with the phone lying on a desk |
-| `split` | 1 | The real settings on the screen's left half, the properties' on its right half. Shader settings only (`hq`, `asd`, `sharp`, `hq_sharp`, `lod_bias`, `hq_lod`, `hq_spread`): `frame_half` and `aniso` belong to the one frame texture and apply to both halves. Costs both variants' samples for every pixel. |
+| `split` | 1 | The real settings on the screen's left half, the properties' on its right half. Shader settings only (`hq`, `asd`, `sharp`, `hq_sharp`, `lod_bias`, `hq_lod`, `hq_spread`): `frame_half`, `aniso` and `linear` belong to the one frame texture and apply to both halves. Costs both variants' samples for every pixel. |
+| `dither` | 0 / 1 | Smooth gradients off / on. The prefilter program is rebuilt and the last frame prefiltered again. In the split view the eye pass's dither follows each half; the frame texture's follows the property for both. With `freeze_pose` the pattern stands still, so screenshots repeat. |
+| `lp` | 0 / 1 | Low persistence off / on. It still needs a display of 100 Hz or more, and a property doesn't change the refresh rate the view asked for: set Refresh rate to 120 Hz first. |
+| `bounds` | 0 / 1 | 0: the eye shader draws every pixel, as before `ScreenBounds`; 1 or unset: only where the screen is. The picture must be the same either way: only the GPU load differs. |
+| `shadows` | 0–100 | Shadow detail, in percent. The prefilter program is rebuilt and the last frame prefiltered again, so a value can be judged in the headset without reconnecting. |
+| `linear` | 0 / 1 | Linear-light scaling off / on. The frame texture is recreated as a plain or an sRGB texture, the eye program rebuilt and the last frame prefiltered again. |
+| `surround` | 0 / 1 | Black surroundings off (the dim gradient) / on. The eye program and the surroundings' program are rebuilt. The whole view, also in the split view. |
+| `d3_zero` | 0–100 | AI 3D: the depth (percent of the range) that stays in the screen's plane (unset: `DEPTH_ZERO`, 80). A uniform: no rebuild. |
+| `d3_near` | 0–20 | AI 3D: how many times further parts in front of the screen's plane are shifted (unset: `DEPTH_NEAR_GAIN`, 4). A uniform. |
+| `d3_far` | 0–6 | AI 3D: the farthest part's separation between the eyes, degrees (unset: `DEPTH_FAR_SHARE` of the screen's turn-in, 1.5° at 2 m). A uniform. |
+| `d3_remap` | 0 / 1 | AI 3D: spreading the depth levels apart (`DepthBlend.remap`) off / on (unset: on). From the next map. |
+| `screen_m` | 0.5–10 | The virtual screen's distance in meters (unset: 2). Its angular size stays; the eyes turn in more for a nearer screen, which leaves AI 3D more room behind it (2° at 2 m, 4° at 1 m). |
+| `d3` | 0–100 | AI 3D strength, percent; 0 is off. Going between 0 and more rebuilds the eye program; the strength itself is a uniform. It moves the picture only while depth maps arrive: the property doesn't start the depth stream (the setting does, when the stream starts). |
 | `tag` | text | Only echoed in the log line. Scripts set it last (the app reads it first), so a line with the tag carries that tag's values. |
 
 Each change logs one line, with what was understood (numbers clamped, invalid values dropped) and what it did:
